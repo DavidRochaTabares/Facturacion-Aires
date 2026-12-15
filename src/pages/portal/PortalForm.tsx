@@ -231,6 +231,12 @@ export function PortalForm({ token, initial, existing = [], mode = 'create', ite
             <TextInput label="Datos adicionales" {...dv('extra')} />
           </div>
         )}
+        {type === 'loan' && (
+          <div className={grid}>
+            <TextInput className="sm:col-span-2" label="¿Qué producto o servicio necesitas que compremos?" placeholder="Describe el producto, referencia o servicio" {...dv('requested_item')} />
+            <TextInput className="sm:col-span-2" label="Especificaciones adicionales" placeholder="Cantidad, marca, características u otra información útil" {...dv('loan_notes')} />
+          </div>
+        )}
 
         <Field label={descLabel} error={err('description')}><textarea className={`input min-h-24 ${err('description') ? '!border-red-500' : ''}`} value={description} maxLength={4000} onChange={e => { setDescription(e.target.value); clearBad('description') }} /></Field>
         <Field label="Observaciones adicionales"><textarea className="input min-h-16" value={observations} maxLength={4000} onChange={e => setObservations(e.target.value)} /></Field>

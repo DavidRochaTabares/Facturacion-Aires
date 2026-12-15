@@ -33,6 +33,7 @@ export interface CompanyConversation {
   request: {
     id: string; employee_name: string; created_at: string; last_activity_at: string; submitted_at: string | null; approval_status: ApprovalStatus | null
     approval_updated_at: string | null; closed: boolean; request_type: RequestType | null; description: string; observations: string; details: Record<string, string | number>
+    oc_number: string; invoice_number: string
   }
   items: ClientRequestItem[]
   passengers: RequestPassenger[]

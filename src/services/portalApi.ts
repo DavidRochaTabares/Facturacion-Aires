@@ -30,6 +30,7 @@ export const TOKEN_RE = /^[A-Za-z0-9_-]{40,64}$/
 export const portalApi = {
   get: (token: string, since?: string) => call<PortalData>(token, { action: 'get', ...(since ? { since } : {}) }),
   async download(token: string, attachmentId: string) { return (await call<{ url: string }>(token, { action: 'download', attachment_id: attachmentId })).url },
+  savePurchaseOrderNumber: (token: string, number: string, itemId?: string) => call<{ ok: true }>(token, { action: 'save_purchase_order_number', oc_number: number, ...(itemId ? { item_id: itemId } : {}) }),
   submit(token: string, payload: unknown, files: Record<string, File>) {
     const f = new FormData()
     f.append('action', 'submit'); f.append('payload', JSON.stringify(payload))

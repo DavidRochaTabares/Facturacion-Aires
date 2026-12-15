@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Lock, MessageCircle, Moon, Paperclip, Pencil, Plane, Plus, Send, Sun } from 'lucide-react'
+import { ArrowLeft, FileUp, Lock, MessageCircle, Moon, Paperclip, Pencil, Plane, Plus, Send, Sun } from 'lucide-react'
 import spineDay from '../../assets/spinedev-day.png'
 import spineNight from '../../assets/spinedev-night.png'
 import { AttachmentCard, forgetPreview, PendingFiles, type UrlResolver } from '../../components/AttachmentPreview'
@@ -20,6 +20,7 @@ const factsOf = (d: Record<string, string | number>): [string, string][] => ([
   ['Entrada', dmy(d.check_in as string)], ['Salida del hotel', dmy(d.check_out as string)], ['Huéspedes', String(d.guests ?? '')], ['Habitaciones', String(d.rooms ?? '')],
   ['Fecha del servicio', dmy(d.service_date as string)], ['Hora', String(d.time ?? '')], ['Ubicación', String(d.location ?? '')], ['Personas', String(d.people ?? '')],
   ['Inicio', dmy(d.date_from as string)], ['Fin', dmy(d.date_to as string)], ['Fechas', String(d.dates ?? '')], ['Datos adicionales', String(d.extra ?? '')],
+  ['Producto o servicio solicitado', String(d.requested_item ?? '')], ['Especificaciones', String(d.loan_notes ?? '')],
   ['Preferencias', String(d.preferences ?? d.itinerary_notes ?? '')],
 ] as [string, string][]).filter(([, v]) => v)
 
@@ -71,6 +72,31 @@ function AttachmentList({ items, resolve, auto = false, canRemove, onRemove }: {
       {items.map(a => <li key={a.id}><AttachmentCard att={a} resolve={resolve} auto={auto} onRemove={canRemove?.(a) && onRemove ? () => onRemove(a) : undefined} /></li>)}
     </ul>
   )
+}
+
+function LoanSummary({ token, itemId, closed, ocNumber, invoiceNumber, quotes, resolve, onUploaded }: { token: string; itemId?: string; closed: boolean; ocNumber: string; invoiceNumber: string; quotes: RequestAttachment[]; resolve: UrlResolver; onUploaded: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false), [error, setError] = useState('')
+  const [oc, setOc] = useState(ocNumber)
+  useEffect(() => setOc(ocNumber), [ocNumber])
+  const save = async () => {
+    if (!oc.trim()) { setError('Escribe el número de la orden de compra.'); return }
+    setBusy(true); setError('')
+    try { await portalApi.savePurchaseOrderNumber(token, oc, itemId); await onUploaded() }
+    catch (e) { setError(e instanceof Error ? e.message : 'No se pudo guardar el número de OC.') }
+    finally { setBusy(false) }
+  }
+  return <div className="mt-3 rounded-lg border border-line bg-surface2/50 p-3">
+    <p className="text-xs font-semibold uppercase tracking-wide text-muted">Seguimiento de Préstamos</p>
+    <dl className="mt-2 grid grid-cols-2 gap-2 text-sm">
+      <div><dt className="text-xs text-muted">Factura</dt><dd className="break-words">{invoiceNumber || 'Pendiente de facturar'}</dd></div>
+    </dl>
+    <p className="mt-3 text-xs font-medium">Número de orden de compra (OC)</p>
+    {closed ? <p className="mt-1 break-words text-sm">{ocNumber || 'Pendiente'}</p> : <div className="mt-1 flex flex-wrap gap-2"><input className="input max-w-sm" maxLength={100} value={oc} onChange={e => setOc(e.target.value)} placeholder="Escribe el número de OC" /><button type="button" className="btn-ghost !py-1 text-xs" disabled={busy} onClick={() => void save()}>{busy ? 'Guardando…' : 'Guardar número'}</button></div>}
+    {error && <p className="mt-2 text-xs text-red-500" role="alert">{error}</p>}
+    <p className="mt-3 text-xs font-medium">Cotización</p>
+    {quotes.length ? <ul className="mt-1 space-y-1">{quotes.map(a => <li key={a.id} className="flex flex-wrap items-center gap-x-2 text-xs"><span>{a.file_name}</span><span className="text-muted">Subida {when(a.created_at)}</span></li>)}</ul> : <p className="mt-1 text-xs text-muted">Aún no se ha subido una cotización.</p>}
+    <AttachmentList items={quotes} resolve={resolve} />
+  </div>
 }
 
 export default function PublicRequest() {
@@ -263,6 +289,7 @@ function Conversation({ token, data, reload, onBack }: { token: string; data: Po
           <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">{summary.map(([k, v]) => <div key={k}><dt className="text-xs text-muted">{k}</dt><dd className="break-words">{v}</dd></div>)}</dl>
           {r.description && <p className="mt-3 whitespace-pre-wrap text-sm">{r.description}</p>}
           {r.observations && <p className="mt-2 whitespace-pre-wrap text-sm text-muted">{r.observations}</p>}
+          {r.request_type === 'loan' && <LoanSummary token={token} closed={closed} ocNumber={r.oc_number} invoiceNumber={r.invoice_number} quotes={attachments.filter(a => a.kind === 'quotation' && !a.item_id)} resolve={resolve} onUploaded={() => reload(true)} />}
           {passengers.length > 0 && (
             <div className="mt-3"><p className="text-xs font-semibold uppercase tracking-wide text-muted">Pasajeros</p>
               <ul className="mt-1 space-y-2">{passengers.map(p => (
@@ -290,6 +317,7 @@ function Conversation({ token, data, reload, onBack }: { token: string; data: Po
               <dl className="mt-1.5 grid grid-cols-2 gap-x-4 gap-y-1 text-sm">{factsOf(it.details).map(([k, v]) => <div key={k}><dt className="text-[11px] text-muted">{k}</dt><dd className="break-words">{v}</dd></div>)}</dl>
               {it.description && <p className="mt-1.5 whitespace-pre-wrap text-sm">{it.description}</p>}
               {it.observations && <p className="mt-1 whitespace-pre-wrap text-xs text-muted">{it.observations}</p>}
+              {it.request_type === 'loan' && <LoanSummary token={token} itemId={it.id} closed={closed} ocNumber={it.oc_number} invoiceNumber={it.invoice_number} quotes={it.attachments.filter(a => a.kind === 'quotation')} resolve={resolve} onUploaded={() => reload(true)} />}
               {it.passengers.length > 0 && (
                 <ul className="mt-2 space-y-1.5">{it.passengers.map(p => (
                   <li key={p.id} className="rounded-lg border border-line p-2 text-sm">

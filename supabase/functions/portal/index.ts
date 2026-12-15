@@ -281,6 +281,17 @@ Deno.serve(async (req: Request) => {
     return reply(200, { ok: true, message_deleted: !!r.data?.message_deleted, storage_cleaned: cleaned })
   }
 
+  if (action === 'save_purchase_order_number') {
+    if (info.status === 'closed') return fail409('portal:closed')
+    const itemId = String(json?.item_id ?? '')
+    if (itemId && !/^[0-9a-f-]{36}$/i.test(itemId)) return fail(400, 'Requerimiento no válido.')
+    const ocNumber = String(json?.oc_number ?? '').trim().slice(0, 100)
+    if (!ocNumber) return fail(422, 'Escribe el número de la orden de compra.')
+    const r = await rpc('portal_save_purchase_order_number', { p_hash: hash, p_item: itemId || null, p_oc_number: ocNumber })
+    if (r.failed) return r.code && PORTAL_ERRORS[r.code] ? fail409(r.code) : fail(500, 'No se pudo guardar el número de OC.')
+    return reply(200, { ok: true })
+  }
+
   if (action === 'message') {
     if (!form) return fail(400, 'Solicitud no válida.')
     if (info.status === 'closed') return fail409('portal:closed')

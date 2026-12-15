@@ -122,8 +122,9 @@ function SetPassword({ onDone }: { onDone: () => void }) {
   )
 }
 
-function Requirement({ title, type, description, observations, details, passengers, files, resolve }: {
+function Requirement({ title, type, description, observations, details, ocNumber, invoiceNumber, passengers, files, resolve }: {
   title: string; type: CompanyConversation['request']['request_type']; description: string; observations: string; details: Record<string, string | number>
+  ocNumber: string; invoiceNumber: string
   passengers: RequestPassenger[]; files: RequestAttachment[]; resolve: UrlResolver
 }) {
   const facts = detailFacts(details)
@@ -133,6 +134,12 @@ function Requirement({ title, type, description, observations, details, passenge
       {facts.length > 0 && <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3">{facts.map(([k, v]) => <div key={k}><dt className="text-xs text-muted">{k}</dt><dd className="break-words text-sm">{v}</dd></div>)}</dl>}
       {description && <p className="mt-2 whitespace-pre-wrap text-sm">{description}</p>}
       {observations && <p className="mt-1 whitespace-pre-wrap text-sm text-muted">{observations}</p>}
+      {type === 'loan' && <div className="mt-3 rounded-lg border border-line bg-surface2/50 p-3">
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted">Seguimiento de Préstamos</p>
+        <dl className="mt-2 grid grid-cols-2 gap-2 text-sm"><div><dt className="text-xs text-muted">Número de OC</dt><dd className="break-words">{ocNumber || 'Pendiente'}</dd></div><div><dt className="text-xs text-muted">Factura</dt><dd className="break-words">{invoiceNumber || 'Pendiente de facturar'}</dd></div></dl>
+        <p className="mt-3 text-xs font-medium">Cotización</p>
+        {files.some(a => a.kind === 'quotation') ? <ul className="mt-1 space-y-1">{files.filter(a => a.kind === 'quotation').map(a => <li key={a.id} className="flex flex-wrap items-center gap-x-2 text-xs"><span>{a.file_name}</span><span className="text-muted">Subida {when(a.created_at)}</span></li>)}</ul> : <p className="mt-1 text-xs text-muted">Aún no se ha subido una cotización.</p>}
+      </div>}
       {passengers.length > 0 && (
         <div className="mt-2 grid gap-2 sm:grid-cols-2">{passengers.map(p => (
           <div key={p.id} className="rounded-lg border border-line p-2 text-sm">
@@ -141,7 +148,7 @@ function Requirement({ title, type, description, observations, details, passenge
             {files.filter(a => a.passenger_id === p.id).map(a => <div key={a.id} className="mt-2 w-72 max-w-full"><AttachmentCard att={a} resolve={resolve} /></div>)}
           </div>))}</div>
       )}
-      {files.filter(a => a.kind === 'supporting').length > 0 && <ul className="mt-2 space-y-1">{files.filter(a => a.kind === 'supporting').map(a => <li key={a.id} className="w-72 max-w-full"><AttachmentCard att={a} resolve={resolve} /></li>)}</ul>}
+      {files.filter(a => a.kind === 'supporting' || a.kind === 'quotation').length > 0 && <ul className="mt-2 space-y-1">{files.filter(a => a.kind === 'supporting' || a.kind === 'quotation').map(a => <li key={a.id} className="w-72 max-w-full"><AttachmentCard att={a} resolve={resolve} /></li>)}</ul>}
     </div>
   )
 }
@@ -227,9 +234,10 @@ function ConversationDetail({ id, onClose, onChanged }: { id: string | null; onC
 
             <section><h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Requerimientos</h3>
               <div className="space-y-3">
-                {hasMain && <Requirement title="Solicitud principal" type={r.request_type} description={r.description} observations={r.observations} details={r.details} passengers={mainPassengers} files={mainFiles} resolve={resolve} />}
+                {hasMain && <Requirement title="Solicitud principal" type={r.request_type} description={r.description} observations={r.observations} details={r.details} ocNumber={r.oc_number} invoiceNumber={r.invoice_number} passengers={mainPassengers} files={mainFiles} resolve={resolve} />}
                 {data.items.map((it, i) => (
                   <Requirement key={it.id} title={`Requerimiento ${i + 1}`} type={it.request_type} description={it.description} observations={it.observations} details={it.details}
+                    ocNumber={it.oc_number} invoiceNumber={it.invoice_number}
                     passengers={data.passengers.filter(p => p.item_id === it.id)} files={data.attachments.filter(a => a.item_id === it.id && a.kind !== 'message')} resolve={resolve} />))}
                 {!hasMain && data.items.length === 0 && <p className="text-sm text-muted">El empleado aún no ha registrado requerimientos con formulario; revisa la conversación.</p>}
               </div>

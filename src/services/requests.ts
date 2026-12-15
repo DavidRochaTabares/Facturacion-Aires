@@ -60,16 +60,16 @@ export const requestsService = {
 
   async get(id: string): Promise<ClientRequestFull | null> {
     const [r, p, m, a, it] = await Promise.all([
-      supabase.from('client_requests').select(`${LIST_COLS},observations,details,details_history,closed_at,closed_by,reopened_at`).eq('id', id).maybeSingle(),
+      supabase.from('client_requests').select(`${LIST_COLS},observations,details,details_history,closed_at,closed_by,reopened_at,oc_number,invoice_number`).eq('id', id).maybeSingle(),
       supabase.from('client_request_passengers').select('id,first_names,last_names,document_type,document_number,birth_date,item_id').eq('request_id', id).order('position'),
       supabase.from('client_request_messages').select('id,author,body,created_at,reply_to').eq('request_id', id).order('created_at').order('id'),
       supabase.from('client_request_attachments').select('id,kind,passenger_id,message_id,item_id,file_name,mime_type,size_bytes,uploaded_by,created_at,storage_path').eq('request_id', id).order('created_at'),
-      supabase.from('client_request_items').select('id,request_type,description,observations,details,created_at').eq('request_id', id).order('position'),
+      supabase.from('client_request_items').select('id,request_type,description,observations,details,created_at,oc_number,invoice_number').eq('request_id', id).order('position'),
     ])
     for (const x of [r, p, m, a, it]) if (x.error) fail(x.error)
     if (!r.data) return null
     return {
-      ...mapRow(r.data), observations: r.data.observations ?? '', details: (r.data.details ?? {}) as Record<string, string | number>, closed_at: r.data.closed_at, closed_by: r.data.closed_by, reopened_at: r.data.reopened_at, details_history: (r.data.details_history ?? []) as ClientRequestFull['details_history'],
+      ...mapRow(r.data), observations: r.data.observations ?? '', details: (r.data.details ?? {}) as Record<string, string | number>, closed_at: r.data.closed_at, closed_by: r.data.closed_by, reopened_at: r.data.reopened_at, details_history: (r.data.details_history ?? []) as ClientRequestFull['details_history'], oc_number: r.data.oc_number ?? '', invoice_number: r.data.invoice_number ?? '',
       passengers: (p.data ?? []) as RequestPassenger[], messages: (m.data ?? []) as RequestMessage[], attachments: (a.data ?? []) as RequestAttachment[], items: (it.data ?? []) as ClientRequestItem[],
     }
   },
@@ -112,6 +112,29 @@ export const requestsService = {
       if (uploaded.length) await supabase.storage.from(BUCKET).remove(uploaded.map(u => u.storage_path))
       throw e
     }
+  },
+
+  /** Agency-only quotation upload: the file stays in the private request bucket and metadata is linked to its exact loan requirement. */
+  async uploadLoanQuote(id: string, itemId: string | null, file: File): Promise<void> {
+    const ok = await normalizeDocFile(file, 'pdf-or-image')
+    if (ok.size > MAX_FILE) throw new Error('El archivo supera los 8 MB.')
+    const storage_path = `requests/${id}/${crypto.randomUUID()}.${EXT[ok.type]}`
+    const { error: uploadError } = await supabase.storage.from(BUCKET).upload(storage_path, ok, { contentType: ok.type, upsert: false })
+    if (uploadError) fail(uploadError)
+    try {
+      const { error } = await supabase.rpc('agency_register_loan_quote', { p_request: id, p_item: itemId, p_file: { storage_path, file_name: ok.name, mime_type: ok.type, size_bytes: ok.size } })
+      if (error) fail(error)
+      queueRefresh()
+    } catch (e) {
+      await supabase.storage.from(BUCKET).remove([storage_path])
+      throw e
+    }
+  },
+
+  async saveLoanTracking(id: string, itemId: string | null, ocNumber: string, invoiceNumber: string): Promise<void> {
+    const { error } = await supabase.rpc('agency_update_loan_tracking', { p_request: id, p_item: itemId, p_oc_number: ocNumber.trim(), p_invoice_number: invoiceNumber.trim() })
+    if (error) fail(error)
+    queueRefresh()
   },
 
   async signedUrl(path: string, name: string): Promise<string> {

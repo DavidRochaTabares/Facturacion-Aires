@@ -238,8 +238,8 @@ begin
   return jsonb_build_object(
     'request', jsonb_build_object('id', r.id, 'employee_name', r.client_name, 'created_at', r.created_at, 'last_activity_at', r.last_activity_at, 'submitted_at', r.submitted_at,
       'approval_status', r.approval_status, 'approval_updated_at', r.approval_updated_at, 'closed', r.status = 'closed', 'request_type', r.request_type,
-      'description', r.description, 'observations', r.observations, 'details', r.details),
-    'items', coalesce((select jsonb_agg(jsonb_build_object('id', i.id, 'request_type', i.request_type, 'description', i.description, 'observations', i.observations, 'details', i.details, 'created_at', i.created_at) order by i.position)
+      'description', r.description, 'observations', r.observations, 'details', r.details, 'oc_number', r.oc_number, 'invoice_number', r.invoice_number),
+    'items', coalesce((select jsonb_agg(jsonb_build_object('id', i.id, 'request_type', i.request_type, 'description', i.description, 'observations', i.observations, 'details', i.details, 'created_at', i.created_at, 'oc_number', i.oc_number, 'invoice_number', i.invoice_number) order by i.position)
       from public.client_request_items i where i.request_id = r.id), '[]'::jsonb),
     'passengers', coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'item_id', p.item_id, 'first_names', p.first_names, 'last_names', p.last_names, 'document_type', p.document_type,
       'document_number', p.document_number, 'birth_date', p.birth_date) order by p.position) from public.client_request_passengers p where p.request_id = r.id), '[]'::jsonb),

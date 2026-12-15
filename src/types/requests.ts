@@ -1,10 +1,10 @@
 import type { ApprovalStatus } from './company'
-export type RequestType = 'flight' | 'hotel' | 'transport' | 'food' | 'package' | 'other'
+export type RequestType = 'flight' | 'hotel' | 'transport' | 'food' | 'package' | 'loan' | 'other'
 export type RequestStatus = 'new' | 'in_progress' | 'closed' | 'reopened'
 export type DocType = 'CC' | 'CE' | 'TI' | 'RC' | 'PA' | 'NIT'
 
 export const REQUEST_TYPE_LABEL: Record<RequestType, string> = {
-  flight: 'Vuelo', hotel: 'Hotel', transport: 'Transporte', food: 'Alimentación', package: 'Paquete turístico', other: 'Otro requerimiento',
+  flight: 'Vuelo', hotel: 'Hotel', transport: 'Transporte', food: 'Alimentación', package: 'Paquete turístico', loan: 'Préstamos', other: 'Otro requerimiento',
 }
 export const typeLabel = (t: RequestType | null | undefined) => (t ? REQUEST_TYPE_LABEL[t] : 'Sin definir')
 export const DOC_TYPES: DocType[] = ['CC', 'CE', 'TI', 'RC', 'PA', 'NIT']
@@ -13,7 +13,7 @@ export const PASSENGERS_REQUIRED: RequestType[] = ['flight', 'hotel', 'package']
 
 export interface RequestPassenger { id: string; first_names: string; last_names: string; document_type: DocType; document_number: string; birth_date: string; item_id?: string | null }
 export interface RequestAttachment {
-  id: string; kind: 'identity' | 'supporting' | 'message'; passenger_id: string | null; message_id: string | null; item_id?: string | null
+  id: string; kind: 'identity' | 'supporting' | 'message' | 'quotation' | 'purchase_order'; passenger_id: string | null; message_id: string | null; item_id?: string | null
   file_name: string; mime_type: string; size_bytes: number; uploaded_by: 'client' | 'agency'; created_at: string; storage_path?: string
 }
 export interface RequestMessage { id: string; author: 'client' | 'agency'; body: string; created_at: string; reply_to?: string | null }
@@ -27,16 +27,19 @@ export interface ClientRequestRow {
 /** One additional requirement inside a conversation (agency view: passengers/files are filtered by item_id from the flat lists). */
 export interface ClientRequestItem {
   id: string; request_type: RequestType; description: string; observations: string; details: Record<string, string | number>; created_at: string
+  oc_number: string; invoice_number: string
 }
 export interface ClientRequestFull extends ClientRequestRow {
   observations: string; details: Record<string, string | number>; closed_at: string | null; closed_by: string | null; reopened_at: string | null
   details_history: { request_type: RequestType | null; details: Record<string, string | number>; description: string; changed_at: string }[]
   passengers: RequestPassenger[]; messages: RequestMessage[]; attachments: RequestAttachment[]; items: ClientRequestItem[]
+  oc_number: string; invoice_number: string
 }
 
 /** An additional requirement in the client's conversation, with its own passengers and files. */
 export interface PortalItem {
   id: string; request_type: RequestType; description: string; observations: string; details: Record<string, string | number>; created_at: string
+  oc_number: string; invoice_number: string
   passengers: RequestPassenger[]
   attachments: RequestAttachment[]
 }
@@ -45,7 +48,8 @@ export interface PortalItem {
 export interface PortalData {
   server_time: string
   request: { status: RequestStatus; created_at: string; submitted_at: string | null; closed_at: string | null; client_name: string; client_email: string; client_phone: string
-    request_type: RequestType | null; description: string; observations: string; details: Record<string, string | number>; last_message_author: 'client' | 'agency' | null }
+    request_type: RequestType | null; description: string; observations: string; details: Record<string, string | number>; last_message_author: 'client' | 'agency' | null
+    oc_number: string; invoice_number: string }
   passengers: RequestPassenger[]
   attachments: RequestAttachment[]
   items: PortalItem[]

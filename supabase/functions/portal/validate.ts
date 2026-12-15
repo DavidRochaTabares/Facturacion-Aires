@@ -2,7 +2,7 @@
 // Nothing is required: a client can save a request with every field empty. Only malformed values that WERE provided are rejected
 // or dropped; missing data is simply not stored. The only standing rule is the international-flight return field, which is a
 // UI concern (it must be shown), not a blocker: it may stay empty.
-export const TYPES = ['flight', 'hotel', 'transport', 'food', 'package', 'other'] as const
+export const TYPES = ['flight', 'hotel', 'transport', 'food', 'package', 'loan', 'other'] as const
 export const DOC_TYPES = ['CC', 'CE', 'TI', 'RC', 'PA', 'NIT'] as const
 /** Types whose form collects passengers. */
 export const PASSENGERS_REQUIRED = ['flight', 'hotel', 'package']
@@ -63,6 +63,8 @@ export function cleanDetails(type: string, raw: unknown, errors: string[]): Reco
     if (to && !isDate(to)) errors.push('La fecha de finalización no es válida.')
     else if (from && to && to < from) errors.push('La fecha de finalización no puede ser anterior a la de inicio.')
     put('destination', str(d.destination, 120)); put('date_from', from); put('date_to', isDate(to) ? to : ''); put('preferences', str(d.preferences, 1000))
+  } else if (type === 'loan') {
+    put('requested_item', str(d.requested_item, 1000)); put('loan_notes', str(d.loan_notes, 1000))
   } else if (type === 'other') {
     put('dates', str(d.dates, 200)); put('extra', str(d.extra, 1000))
   }
