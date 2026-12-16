@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Download, Eye, EyeOff, FileText, Maximize2, RefreshCw, X } from 'lucide-react'
+import { Download, Eye, FileText, Maximize2, RefreshCw, X } from 'lucide-react'
 import { fsize } from '../lib/format'
 import { Spinner } from './ui'
 
@@ -51,23 +51,25 @@ function Lightbox({ a, url, onClose }: { a: PreviewAtt; url: string; onClose: ()
   }, [onClose])
   const isImg = a.mime_type.startsWith('image/')
   return createPortal(
-    <div className="fixed inset-0 z-[70] flex flex-col bg-black/85" role="dialog" aria-modal="true" aria-label={`Vista ampliada de ${a.file_name}`} onClick={onClose}>
-      <div className="flex items-center justify-between gap-3 px-4 py-3 text-white" onClick={e => e.stopPropagation()}>
-        <p className="min-w-0 truncate text-sm">{a.file_name}</p>
-        <div className="flex items-center gap-2">
-          <a href={url} download={a.file_name} className="grid h-9 w-9 place-items-center rounded-full bg-white/10 hover:bg-white/20" aria-label="Descargar" title="Descargar"><Download size={16} /></a>
-          <button type="button" onClick={onClose} autoFocus className="grid h-9 w-9 place-items-center rounded-full bg-white/10 hover:bg-white/20" aria-label="Cerrar vista ampliada" title="Cerrar"><X size={18} /></button>
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/55 p-3 sm:p-6" role="dialog" aria-modal="true" aria-label={`Vista ampliada de ${a.file_name}`} onClick={onClose}>
+      <div className="flex h-[90dvh] max-h-[900px] w-[96vw] max-w-6xl flex-col overflow-hidden rounded-xl border border-white/15 bg-slate-950 shadow-2xl" onClick={e => e.stopPropagation()}>
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 px-4 py-3 text-white">
+          <p className="min-w-0 truncate text-sm">{a.file_name}</p>
+          <div className="flex items-center gap-2">
+            <a href={url} download={a.file_name} className="grid h-9 w-9 place-items-center rounded-full bg-white/10 hover:bg-white/20" aria-label="Descargar" title="Descargar"><Download size={16} /></a>
+            <button type="button" onClick={onClose} autoFocus className="grid h-9 w-9 place-items-center rounded-full bg-white/10 hover:bg-white/20" aria-label="Cerrar vista ampliada" title="Cerrar"><X size={18} /></button>
+          </div>
         </div>
-      </div>
-      <div className="flex min-h-0 flex-1 items-center justify-center p-2 sm:p-4" onClick={onClose}>
-        {isImg
-          ? <img src={url} alt={a.file_name} className="max-h-full max-w-full rounded-lg object-contain" onClick={e => e.stopPropagation()} />
-          : <iframe src={url} title={a.file_name} className="h-full w-full max-w-5xl rounded-lg bg-white" onClick={e => e.stopPropagation()} />}
+        <div className="flex min-h-0 flex-1 items-center justify-center p-2 sm:p-4">
+          {isImg
+            ? <img src={url} alt={a.file_name} className="max-h-full max-w-full rounded-lg object-contain" />
+            : <iframe src={url} title={a.file_name} className="h-full w-full rounded-lg bg-white" />}
+        </div>
       </div>
     </div>, document.body)
 }
 
-/** One attachment: inline image / PDF viewer, enlarge, download. `onRemove` (only when the caller is authorised) shows the X at the top-right corner. */
+/** One attachment with a full-screen viewer and download. `onRemove` (only when the caller is authorised) shows the X at the top-right corner. */
 export function AttachmentCard({ att, resolve, auto = false, onRemove }: { att: PreviewAtt; resolve: UrlResolver; auto?: boolean; onRemove?: () => void }) {
   const isImg = att.mime_type.startsWith('image/')
   const [shown, setShown] = useState(false)
@@ -94,12 +96,12 @@ export function AttachmentCard({ att, resolve, auto = false, onRemove }: { att: 
           <img src={url} alt={att.file_name} loading="lazy" className="mx-auto max-h-64 w-auto max-w-full object-contain" />
         </button>
       ) : state === 'loading' ? <div className="grid h-28 place-items-center bg-surface2 text-muted"><Spinner /></div> : null)}
-      {!isImg && shown && state === 'ok' && url && <iframe src={url} title={att.file_name} className="block h-[min(20rem,50dvh)] w-full max-w-full border-b border-line bg-white" />}
+      {!isImg && shown && state === 'ok' && url && <iframe src={url} title={att.file_name} className="block h-[min(55dvh,42rem)] w-full border-b border-line bg-white" />}
       <div className="flex items-center gap-2 px-2.5 py-1.5 pr-9 text-xs">
         <FileText size={14} className="shrink-0 text-brand" />
         <span className="min-w-0 flex-1"><span className="block truncate font-medium">{att.file_name}</span><span className="text-muted">{isImg ? 'Imagen' : 'PDF'} · {fsize(att.size_bytes)}</span></span>
-        {!isImg && <button type="button" onClick={() => setShown(s => !s)} className="rounded p-1.5 text-muted hover:text-brand" aria-label={shown ? 'Ocultar documento' : 'Ver documento'} title={shown ? 'Ocultar' : 'Ver aquí'}>{state === 'loading' && shown ? <Spinner /> : shown ? <EyeOff size={15} /> : <Eye size={15} />}</button>}
-        {isImg && state === 'idle' && <button type="button" onClick={() => setShown(true)} className="rounded p-1.5 text-muted hover:text-brand" aria-label="Ver imagen" title="Ver imagen"><Eye size={15} /></button>}
+        {!isImg && <button type="button" onClick={() => setShown(s => !s)} className="rounded p-1.5 text-muted hover:text-brand" aria-label={shown ? 'Ocultar documento' : 'Ver documento'} title={shown ? 'Ocultar vista previa' : 'Ver en el chat'}>{state === 'loading' && shown ? <Spinner /> : <Eye size={15} />}</button>}
+        {isImg && state === 'idle' && <button type="button" onClick={openZoom} className="rounded p-1.5 text-muted hover:text-brand" aria-label="Ver imagen" title="Ver imagen"><Eye size={15} /></button>}
         <button type="button" onClick={openZoom} className="rounded p-1.5 text-muted hover:text-brand" aria-label="Ampliar" title="Ampliar"><Maximize2 size={15} /></button>
         <button type="button" onClick={download} className="rounded p-1.5 text-muted hover:text-brand" aria-label="Descargar" title="Descargar"><Download size={15} /></button>
       </div>

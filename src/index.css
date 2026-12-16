@@ -57,6 +57,20 @@ input:not([type]),input[type=text],input[type=email],input[type=password],input[
 :root{color-scheme:light}
 .dark{color-scheme:dark}
 
+/* Only the public conversation fills the desktop viewport. Forms keep their normal page scroll. */
+@screen lg {
+  .portal-shell:has(> main > .portal-conversation) {
+    @apply h-dvh overflow-hidden;
+  }
+  .portal-shell:has(> main > .portal-conversation) > header > div,
+  .portal-shell > main:has(> .portal-conversation) {
+    @apply max-w-none px-6;
+  }
+  .portal-shell > main:has(> .portal-conversation) {
+    @apply flex min-h-0 flex-col pb-1;
+  }
+}
+
 /* Public portal ambient background: five soft light fields drifting on different paths and speeds (compositor-only: transform + opacity, no blur filters, no JS) */
 .portal-bg{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none;contain:strict}
 .portal-bg i{position:absolute;display:block;border-radius:9999px;will-change:transform,opacity;backface-visibility:hidden}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, FileUp, Lock, MessageCircle, Moon, Paperclip, Pencil, Plane, Plus, Send, Sun } from 'lucide-react'
+import { ArrowLeft, Lock, MessageCircle, Moon, Paperclip, Pencil, Plane, Plus, Send, Sun } from 'lucide-react'
 import spineDay from '../../assets/spinedev-day.png'
 import spineNight from '../../assets/spinedev-night.png'
 import { AttachmentCard, forgetPreview, PendingFiles, type UrlResolver } from '../../components/AttachmentPreview'
@@ -36,7 +36,7 @@ export function Shell({ children, fill = false }: { children: React.ReactNode; f
   const { theme, toggle } = useTheme()
   const dark = theme === 'dark'
   return (
-    <div className={`relative flex flex-col overflow-x-hidden bg-bg text-fg ${fill ? 'h-dvh overflow-hidden' : 'min-h-dvh'}`}>
+    <div className={`portal-shell relative flex flex-col overflow-x-hidden bg-bg text-fg ${fill ? 'h-dvh overflow-hidden' : 'min-h-dvh'}`}>
       <div className="portal-bg" aria-hidden="true"><i /><i /><i /><i /><i /></div>
       <header className="relative z-10 shrink-0">
         <div className="mx-auto grid max-w-3xl grid-cols-[2.5rem_1fr_2.5rem] items-center gap-2 px-3 py-2 sm:px-4 sm:py-3">
@@ -68,7 +68,7 @@ const Notice = ({ title, text }: { title: string; text: string }) => (
 function AttachmentList({ items, resolve, auto = false, canRemove, onRemove }: { items: RequestAttachment[]; resolve: UrlResolver; auto?: boolean; canRemove?: (a: RequestAttachment) => boolean; onRemove?: (a: RequestAttachment) => void }) {
   if (!items.length) return null
   return (
-    <ul className="mt-2 w-72 max-w-full space-y-2">
+    <ul className="mt-2 w-full max-w-full space-y-2">
       {items.map(a => <li key={a.id}><AttachmentCard att={a} resolve={resolve} auto={auto} onRemove={canRemove?.(a) && onRemove ? () => onRemove(a) : undefined} /></li>)}
     </ul>
   )
@@ -200,6 +200,7 @@ function Conversation({ token, data, reload, onBack }: { token: string; data: Po
   const [delBusy, setDelBusy] = useState(false)
   const [delError, setDelError] = useState('')
   const [sent, setSent] = useState(false)
+  const [wide, setWide] = useState(() => window.matchMedia('(min-width: 1024px)').matches)
   const [replyTo, setReplyTo] = useState<RequestMessage | null>(null)
   // Which form is open: the main request ('main'), a new requirement ('add') or editing one item (its PortalItem).
   const [form, setForm] = useState<null | 'main' | 'add' | PortalItem>(null)
@@ -209,6 +210,13 @@ function Conversation({ token, data, reload, onBack }: { token: string; data: Po
   const list = useRef<HTMLDivElement>(null)
   const listNear = useRef(true)
   const nearBottom = useRef(true)
+
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 1024px)')
+    const update = () => setWide(mq.matches)
+    update(); mq.addEventListener('change', update)
+    return () => mq.removeEventListener('change', update)
+  }, [])
 
   // The composer grows with the text (like WhatsApp) up to its max height, then scrolls inside.
   useEffect(() => { const el = area.current; if (el) { el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 128)}px` } }, [text])
@@ -222,16 +230,21 @@ function Conversation({ token, data, reload, onBack }: { token: string; data: Po
   useEffect(() => {
     const el = list.current
     if (el && listNear.current) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
-    if (nearBottom.current) window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' })
-  }, [messages])
+    if (!wide && nearBottom.current) window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' })
+  }, [messages, wide])
   // Attachments/images change the content height without changing the message list: keep the tail pinned if the user is at the bottom.
   useEffect(() => {
     const inner = content.current
     if (!inner || typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(() => { const el = list.current; if (el && listNear.current) el.scrollTop = el.scrollHeight; if (nearBottom.current) window.scrollTo({ top: document.documentElement.scrollHeight }) })
+    const ro = new ResizeObserver(() => {
+      const el = list.current
+      if (el && listNear.current) el.scrollTop = el.scrollHeight
+      if (!wide && nearBottom.current) window.scrollTo({ top: document.documentElement.scrollHeight })
+    })
     ro.observe(inner)
+    if (wide && list.current) ro.observe(list.current)
     return () => ro.disconnect()
-  }, [])
+  }, [wide, form])
 
   const resolve: UrlResolver = a => portalApi.download(token, a.id)
   // Only files the client sent themselves in a message, and only while the conversation is open (the server enforces the same rule).
@@ -271,7 +284,8 @@ function Conversation({ token, data, reload, onBack }: { token: string; data: Po
   if (form) return <div className="min-h-0 flex-1 overflow-y-auto"><PortalForm token={token} initial={form} existing={form.passengers} mode="edit-item" itemId={form.id} onCancel={() => setForm(null)} onDone={async () => { setForm(null); await reload(true) }} /></div>
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="portal-conversation flex flex-col gap-3 lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:grid-rows-1 lg:gap-5">
+      <div className="contents lg:flex lg:min-h-0 lg:flex-col lg:gap-3 lg:overflow-y-auto lg:overscroll-contain lg:pr-1 lg:[overflow-wrap:anywhere]">
       <section className="card portal-fade shrink-0 p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="flex items-center gap-2 text-lg font-semibold">
@@ -283,8 +297,8 @@ function Conversation({ token, data, reload, onBack }: { token: string; data: Po
             <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${closed ? 'bg-slate-500/10 text-muted' : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-300'}`}>{closed ? 'Cerrada' : 'Abierta'}</span>
           </div>
         </div>
-        {!r.submitted_at && <p className="mt-2 text-sm text-muted">Aún no has enviado el formulario. Puedes conversar libremente abajo o completarlo cuando quieras con el botón «Completar formulario».</p>}
-        {r.submitted_at && <details className="mt-2" open={messages.length === 0}>
+        {!r.submitted_at && <p className="mt-2 text-sm text-muted">Aún no has enviado el formulario. Puedes conversar libremente {wide ? 'a la derecha' : 'abajo'} o completarlo cuando quieras con el botón «Completar formulario».</p>}
+        {r.submitted_at && <details className="mt-2" open={wide || messages.length === 0}>
           <summary className="cursor-pointer text-sm font-medium text-brand">Ver datos de la solicitud</summary>
           <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">{summary.map(([k, v]) => <div key={k}><dt className="text-xs text-muted">{k}</dt><dd className="break-words">{v}</dd></div>)}</dl>
           {r.description && <p className="mt-3 whitespace-pre-wrap text-sm">{r.description}</p>}
@@ -330,10 +344,11 @@ function Conversation({ token, data, reload, onBack }: { token: string; data: Po
           {items.length === 0 && <li className="text-sm text-muted">Si necesitas más servicios en esta misma conversación (otro vuelo, un hotel, transporte…), agrégalos con el botón de arriba.</li>}
         </ul>
       </section>
+      </div>
 
-      <section className="card portal-fade flex min-h-[60dvh] flex-col p-3 sm:p-4" aria-label="Conversación">
+      <section className="card portal-fade flex min-h-[60dvh] flex-col p-3 sm:p-4 lg:min-h-0 lg:min-w-0" aria-label="Conversación">
         <h2 className="mb-2 shrink-0 text-sm font-semibold">Conversación con la agencia</h2>
-        <div ref={list} onScroll={trackList} className="max-h-[65dvh] flex-1 overflow-y-auto pb-3 pr-1" aria-live="polite">
+        <div ref={list} onScroll={trackList} className="max-h-[65dvh] flex-1 overflow-y-auto pb-3 pr-1 lg:max-h-none lg:overscroll-contain" aria-live="polite">
           <div ref={content} className="space-y-3">
             {messages.length === 0 && <p className="py-6 text-center text-sm text-muted">{r.client_name.trim() ? `Hola, ${r.client_name.trim().split(' ')[0]}. ` : 'Hola. '}{r.submitted_at ? 'Tu solicitud fue enviada. La agencia te responderá aquí.' : 'Escríbenos lo que necesitas: la agencia te responderá en este mismo chat.'}</p>}
             {messages.map(m => { const { admin, text: body } = parseAdmin(m.author, m.body); return (
