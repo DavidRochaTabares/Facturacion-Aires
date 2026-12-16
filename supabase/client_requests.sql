@@ -510,8 +510,8 @@ begin
 end;
 $$;
 
--- El cliente solo puede quitar archivos que ÉL envió en mensajes (nunca los de la agencia, ni los documentos de identidad / complementarios de la solicitud),
--- y solo mientras la conversación esté abierta. El trigger encola el borrado físico; la Edge Function lo ejecuta de inmediato.
+-- El cliente puede quitar sus adjuntos de chat y de OC mientras la solicitud esté abierta.
+-- El trigger encola el borrado físico y la Edge Function lo ejecuta.
 create or replace function public.portal_delete_attachment(p_hash text, p_attachment uuid) returns jsonb
 language plpgsql set search_path = public as $$
 declare v public.client_requests; a public.client_request_attachments; v_msg_deleted boolean := false;
@@ -521,9 +521,10 @@ begin
   if v.status = 'closed' then raise exception 'portal:closed'; end if;
   select * into a from public.client_request_attachments where id = p_attachment and request_id = v.id for update;
   if not found then raise exception 'portal:not_found'; end if;
-  if a.uploaded_by <> 'client' or a.kind <> 'message' then raise exception 'portal:forbidden'; end if;
+  if a.uploaded_by <> 'client' or a.kind not in ('message', 'purchase_order') then raise exception 'portal:forbidden'; end if;
   delete from public.client_request_attachments where id = a.id;
-  if not exists (select 1 from public.client_request_attachments where message_id = a.message_id)
+  if a.kind = 'message'
+     and not exists (select 1 from public.client_request_attachments where message_id = a.message_id)
      and exists (select 1 from public.client_request_messages where id = a.message_id and author = 'client' and btrim(body) = '') then
     delete from public.client_request_messages where id = a.message_id; v_msg_deleted := true;
   end if;

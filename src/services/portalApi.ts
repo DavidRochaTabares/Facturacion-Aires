@@ -31,13 +31,20 @@ export const portalApi = {
   get: (token: string, since?: string) => call<PortalData>(token, { action: 'get', ...(since ? { since } : {}) }),
   async download(token: string, attachmentId: string) { return (await call<{ url: string }>(token, { action: 'download', attachment_id: attachmentId })).url },
   savePurchaseOrderNumber: (token: string, number: string, itemId?: string) => call<{ ok: true }>(token, { action: 'save_purchase_order_number', oc_number: number, ...(itemId ? { item_id: itemId } : {}) }),
+  uploadPurchaseOrder(token: string, file: File, itemId?: string) {
+    const form = new FormData()
+    form.append('action', 'upload_purchase_order')
+    if (itemId) form.append('item_id', itemId)
+    form.append('file', file, file.name)
+    return call<{ ok: true }>(token, form)
+  },
   submit(token: string, payload: unknown, files: Record<string, File>) {
     const f = new FormData()
     f.append('action', 'submit'); f.append('payload', JSON.stringify(payload))
     for (const [k, v] of Object.entries(files)) f.append(k, v, v.name)
     return call<{ ok: true }>(token, f)
   },
-  /** The client can only remove files THEY sent in a message, while the conversation is open (enforced by the server). */
+  /** Only the client's own chat and purchase order files, while the request is open. */
   deleteAttachment: (token: string, attachmentId: string) => call<{ ok: true; message_deleted: boolean }>(token, { action: 'delete_attachment', attachment_id: attachmentId }),
   update(token: string, payload: unknown, files: Record<string, File>) {
     const f = new FormData()

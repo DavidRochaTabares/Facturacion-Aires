@@ -281,6 +281,35 @@ Deno.serve(async (req: Request) => {
     return reply(200, { ok: true, message_deleted: !!r.data?.message_deleted, storage_cleaned: cleaned })
   }
 
+  if (action === 'upload_purchase_order') {
+    if (info.status === 'closed') return fail409('portal:closed')
+    const itemId = String(form?.get('item_id') ?? '')
+    const file = form?.get('file')
+    if (!(file instanceof File)) return fail(422, 'Selecciona el archivo de la orden de compra.')
+    const checked = await checkFile(file, 'Orden de compra')
+    if ('error' in checked) return fail(422, checked.error)
+
+    const current = await rpc('portal_get', { p_hash: hash })
+    if (current.failed) return fail(500, 'No se pudo consultar la solicitud.')
+    if (!current.data) return fail(404, INVALID)
+    const items: { id: string; request_type: string; attachments: { size_bytes: number }[] }[] = current.data.items ?? []
+    const target = itemId ? items.find(item => item.id === itemId) : current.data.request
+    if (target?.request_type !== 'loan') return fail(422, 'Selecciona un requerimiento de Préstamos válido.')
+    const files: { size_bytes: number }[] = [...current.data.attachments, ...items.flatMap(item => item.attachments)]
+    if (files.length >= 80) return fail409('portal:too_many_files')
+    if (files.reduce((total, f) => total + f.size_bytes, checked.size) > 250 * 1024 * 1024) return fail409('portal:storage_limit')
+
+    const up = await uploadAll(info.id, [{ file: checked, key: 'oc' }])
+    if ('error' in up) return up.error
+    const stored = up.stored.get('oc')!
+    const result = await rpc('portal_upload_purchase_order', { p_hash: hash, p_item: itemId || null, p_file: stored })
+    if (result.failed) {
+      await removeObjects([stored.storage_path])
+      return fail(409, 'No se pudo asociar la orden de compra. Verifica que la solicitud siga abierta.')
+    }
+    return reply(200, { ok: true })
+  }
+
   if (action === 'save_purchase_order_number') {
     if (info.status === 'closed') return fail409('portal:closed')
     const itemId = String(json?.item_id ?? '')

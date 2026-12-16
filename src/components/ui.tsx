@@ -31,7 +31,7 @@ export const ThemeSwitch = ({ dark, onToggle }: { dark: boolean; onToggle: () =>
 export const Spinner = ({ className = '' }: { className?: string }) => <Loader2 className={`animate-spin ${className}`} size={18} />
 export const Loading = () => <div className="flex justify-center py-16 text-muted"><Spinner /></div>
 
-export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: ReactNode }) {
+export function PageHeader({ title, subtitle, actions }: { title: ReactNode; subtitle?: string; actions?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-end justify-between gap-3 mb-6">
       <div><h1 className="text-2xl font-semibold tracking-tight">{title}</h1>{subtitle && <p className="text-sm text-muted mt-1">{subtitle}</p>}</div>
@@ -61,7 +61,7 @@ const TYPE_COLOR: Record<OperationType, string> = {
 export const TYPE_HEX: Record<OperationType, string> = { flight: '#3b82f6', hotel: '#8b5cf6', transport: '#f59e0b', food: '#f43f5e', loan: '#10b981', additional: '#06b6d4', other: '#94a3b8' }
 export const TypeBadge = ({ type }: { type: OperationType }) => <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-medium ${TYPE_COLOR[type]}`}>{SERVICE_LABEL[type]}</span>
 
-export function Drawer({ open, onClose, title, children, wide }: { open: boolean; onClose: () => void; title: string; children: ReactNode; wide?: boolean }) {
+export function Drawer({ open, onClose, title, children, wide }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; wide?: boolean }) {
   useEffect(() => {
     const h = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     if (open) addEventListener('keydown', h)
@@ -82,7 +82,7 @@ export function Drawer({ open, onClose, title, children, wide }: { open: boolean
   )
 }
 
-export const Modal = ({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) => {
+export const Modal = ({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode }) => {
   if (!open) return null
   return (
     <div className="fixed inset-0 z-50 grid place-items-center p-4">

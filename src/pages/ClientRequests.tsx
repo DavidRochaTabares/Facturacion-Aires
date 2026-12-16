@@ -57,8 +57,8 @@ export default function ClientRequests() {
 
   return (
     <>
-      <PageHeader title="Solicitudes de clientes" subtitle={`${rows.length} conversaciones`} actions={<button className="btn-primary" onClick={() => { setGenError(''); setGenOpen(true) }}><Link2 size={16} />Generar enlace</button>} />
-      <Modal open={genOpen} onClose={() => setGenOpen(false)} title="Generar enlace de solicitud">
+      <PageHeader title={<span className="font-bold">Solicitudes de clientes</span>} subtitle={`${rows.length} conversaciones`} actions={<button className="btn-primary" onClick={() => { setGenError(''); setGenOpen(true) }}><Link2 size={16} />Generar enlace</button>} />
+      <Modal open={genOpen} onClose={() => setGenOpen(false)} title={<span className="request-heading">Generar enlace de solicitud</span>}>
         <form className="space-y-3 text-sm" onSubmit={e => { e.preventDefault(); generate() }}>
           <label className="label" htmlFor="gen-company">¿Para qué empresa es el enlace?</label>
           <Select id="gen-company" value={genCompany} onChange={e => setGenCompany(e.target.value)}>

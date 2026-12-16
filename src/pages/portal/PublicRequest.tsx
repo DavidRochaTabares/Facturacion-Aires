@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Lock, MessageCircle, Moon, Paperclip, Pencil, Plane, Plus, Send, Sun } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, ClipboardList, FileText, FileUp, Lock, MessageCircle, Moon, Paperclip, Pencil, Plane, Plus, Send, Sun } from 'lucide-react'
+import { LoanDocuments } from '../../components/LoanDocuments'
 import spineDay from '../../assets/spinedev-day.png'
 import spineNight from '../../assets/spinedev-night.png'
 import { AttachmentCard, forgetPreview, PendingFiles, type UrlResolver } from '../../components/AttachmentPreview'
@@ -74,28 +75,93 @@ function AttachmentList({ items, resolve, auto = false, canRemove, onRemove }: {
   )
 }
 
-function LoanSummary({ token, itemId, closed, ocNumber, invoiceNumber, quotes, resolve, onUploaded }: { token: string; itemId?: string; closed: boolean; ocNumber: string; invoiceNumber: string; quotes: RequestAttachment[]; resolve: UrlResolver; onUploaded: () => Promise<void> }) {
+function LoanSummary({ token, itemId, closed, ocNumber, invoiceNumber, documents, resolve, onUploaded, onRemoveOrder }: {
+  token: string; itemId?: string; closed: boolean; ocNumber: string; invoiceNumber: string; documents: RequestAttachment[]
+  resolve: UrlResolver; onUploaded: () => Promise<void>; onRemoveOrder: (file: RequestAttachment) => void
+}) {
   const [busy, setBusy] = useState(false), [error, setError] = useState('')
-  const [oc, setOc] = useState(ocNumber)
-  useEffect(() => setOc(ocNumber), [ocNumber])
+  const [uploading, setUploading] = useState(false)
+  const orderFile = useRef<HTMLInputElement>(null)
+  const hasOrderFile = documents.some(file => file.kind === 'purchase_order')
+  const [savedOc, setSavedOc] = useState(ocNumber)
+  const [draftOc, setDraftOc] = useState<string | null>(null)
+  const [saveError, setSaveError] = useState('')
+  const oc = draftOc ?? savedOc
+  const changed = oc.trim() !== savedOc.trim()
+  const saved = !changed && !!savedOc.trim()
+  useEffect(() => { setSavedOc(ocNumber) }, [ocNumber])
   const save = async () => {
-    if (!oc.trim()) { setError('Escribe el número de la orden de compra.'); return }
-    setBusy(true); setError('')
-    try { await portalApi.savePurchaseOrderNumber(token, oc, itemId); await onUploaded() }
-    catch (e) { setError(e instanceof Error ? e.message : 'No se pudo guardar el número de OC.') }
+    const number = oc.trim()
+    if (busy || uploading || !changed || !number) return
+    setBusy(true); setSaveError('')
+    try {
+      await portalApi.savePurchaseOrderNumber(token, number, itemId)
+      setSavedOc(number)
+      setDraftOc(null)
+    }
+    catch (e) { setSaveError(e instanceof Error ? e.message : 'No se pudo guardar el número de OC.'); return }
     finally { setBusy(false) }
+    await onUploaded()
+  }
+  const upload = async (file?: File) => {
+    if (!file || closed || uploading) return
+    setUploading(true); setError('')
+    try {
+      if (file.size > MAX_FILE) throw new Error('El archivo supera los 8 MB.')
+      const checked = await normalizeDocFile(file, 'pdf-or-image')
+      await portalApi.uploadPurchaseOrder(token, checked, itemId)
+      await onUploaded()
+    } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo subir la orden de compra.') }
+    finally { setUploading(false) }
   }
   return <div className="mt-3 rounded-lg border border-line bg-surface2/50 p-3">
-    <p className="text-xs font-semibold uppercase tracking-wide text-muted">Seguimiento de Préstamos</p>
+    <h3 className="request-heading">Seguimiento de préstamos</h3>
     <dl className="mt-2 grid grid-cols-2 gap-2 text-sm">
       <div><dt className="text-xs text-muted">Factura</dt><dd className="break-words">{invoiceNumber || 'Pendiente de facturar'}</dd></div>
     </dl>
-    <p className="mt-3 text-xs font-medium">Número de orden de compra (OC)</p>
-    {closed ? <p className="mt-1 break-words text-sm">{ocNumber || 'Pendiente'}</p> : <div className="mt-1 flex flex-wrap gap-2"><input className="input max-w-sm" maxLength={100} value={oc} onChange={e => setOc(e.target.value)} placeholder="Escribe el número de OC" /><button type="button" className="btn-ghost !py-1 text-xs" disabled={busy} onClick={() => void save()}>{busy ? 'Guardando…' : 'Guardar número'}</button></div>}
-    {error && <p className="mt-2 text-xs text-red-500" role="alert">{error}</p>}
-    <p className="mt-3 text-xs font-medium">Cotización</p>
-    {quotes.length ? <ul className="mt-1 space-y-1">{quotes.map(a => <li key={a.id} className="flex flex-wrap items-center gap-x-2 text-xs"><span>{a.file_name}</span><span className="text-muted">Subida {when(a.created_at)}</span></li>)}</ul> : <p className="mt-1 text-xs text-muted">Aún no se ha subido una cotización.</p>}
-    <AttachmentList items={quotes} resolve={resolve} />
+    <p className="request-subheading mt-3">Número de orden de compra (OC)</p>
+    {closed ? <p className="mt-1 break-words text-sm">{ocNumber || 'Pendiente'}</p> : <>
+      <div className="mt-1 flex flex-wrap gap-2">
+        <input className="input max-w-sm" aria-label="Número de orden de compra (OC)" maxLength={100} value={oc}
+          readOnly={busy} onChange={e => { setDraftOc(e.target.value === savedOc ? null : e.target.value); setSaveError('') }}
+          placeholder="Escribe el número de OC" />
+        <button type="button" className="btn-ghost min-h-10 w-full text-xs sm:w-auto"
+          disabled={busy || uploading || !changed || !oc.trim()} onClick={() => void save()}>
+          {busy ? 'Guardando…' : 'Guardar número'}
+        </button>
+      </div>
+      <div role="status" className="text-xs font-medium">
+        {saved && !busy && <p className="mt-2 flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300">
+          <CheckCircle2 size={16} aria-hidden="true" />Número de OC guardado
+        </p>}
+        {changed && !busy && !saveError && <p className="mt-2 text-amber-700 dark:text-amber-300">
+          {oc.trim() ? 'Cambios sin guardar' : 'Escribe un número de OC para reemplazar el guardado.'}
+        </p>}
+      </div>
+      {saveError && <p role="alert" className="mt-2 text-xs text-red-600 dark:text-red-300">{saveError}</p>}
+    </>}
+    <div className="mt-4 border-y border-line py-4">
+      {(closed || hasOrderFile) && <h4 className="request-subheading mb-2"><ClipboardList size={16} aria-hidden="true" />Archivo de la OC</h4>}
+      {!closed && <>
+        <input ref={orderFile} type="file" className="hidden" disabled={busy || uploading} accept=".pdf,.png,.jpg,.jpeg,.webp"
+          onChange={e => { void upload(e.currentTarget.files?.[0]); e.currentTarget.value = '' }} />
+        <div className={hasOrderFile ? 'flex flex-wrap items-center gap-x-3 gap-y-1.5' : 'space-y-2'}>
+          <button type="button" disabled={busy || uploading} aria-busy={uploading} onClick={() => orderFile.current?.click()}
+            className={`max-w-full font-semibold focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 ${hasOrderFile
+              ? 'btn min-h-10 gap-1.5 border border-brand/25 bg-brand/5 px-3 py-1.5 text-xs text-brand hover:bg-brand/10 sm:min-h-8'
+              : 'btn-primary min-h-12 w-full py-3 sm:w-auto'}`}>
+            {uploading ? <Spinner /> : <FileUp size={hasOrderFile ? 16 : 20} className="shrink-0" />}
+            <span className="text-balance">{uploading ? 'Subiendo archivo…' : hasOrderFile ? 'Subir otro archivo' : 'Subir archivo de la orden de compra'}</span>
+          </button>
+          <p className={`text-xs text-muted ${hasOrderFile ? '' : 'text-center sm:text-left'}`}>PDF, JPG, PNG o WEBP · Máx. 8 MB</p>
+        </div>
+      </>}
+      {(closed || hasOrderFile) && <LoanDocuments files={documents} kind="purchase_order" resolve={resolve}
+        onRemoveOrder={closed || uploading ? undefined : onRemoveOrder} />}
+      {error && <p className="mt-2 text-xs text-red-500" role="alert">{error}</p>}
+    </div>
+    <h4 className="request-subheading mt-3"><FileText size={16} aria-hidden="true" />Cotización</h4>
+    <LoanDocuments files={documents} kind="quotation" resolve={resolve} />
   </div>
 }
 
@@ -247,10 +313,10 @@ function Conversation({ token, data, reload, onBack }: { token: string; data: Po
   }, [wide, form])
 
   const resolve: UrlResolver = a => portalApi.download(token, a.id)
-  // Only files the client sent themselves in a message, and only while the conversation is open (the server enforces the same rule).
   const mine = (a: RequestAttachment) => !closed && a.kind === 'message' && a.uploaded_by === 'client'
+  const askDelete = (file: RequestAttachment) => { setDelError(''); setDeleting(file) }
   const confirmDelete = async () => {
-    if (!deleting) return
+    if (!deleting || delBusy) return
     setDelBusy(true); setDelError('')
     try { await portalApi.deleteAttachment(token, deleting.id); forgetPreview(deleting.id); setDeleting(null); await reload(true) }
     catch (e) { setDelError(e instanceof Error ? e.message : 'No se pudo eliminar el archivo. Inténtalo de nuevo.'); if (e instanceof PortalError && e.status !== 0 && e.status < 500) reload(true) } finally { setDelBusy(false) }
@@ -288,7 +354,7 @@ function Conversation({ token, data, reload, onBack }: { token: string; data: Po
       <div className="contents lg:flex lg:min-h-0 lg:flex-col lg:gap-3 lg:overflow-y-auto lg:overscroll-contain lg:pr-1 lg:[overflow-wrap:anywhere]">
       <section className="card portal-fade shrink-0 p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h1 className="flex items-center gap-2 text-lg font-semibold">
+          <h1 className="request-title flex items-center gap-2">
             {onBack && <button type="button" onClick={onBack} aria-label="Volver al formulario" title="Volver al formulario" className="grid h-7 w-7 place-items-center rounded-full border border-line text-muted transition hover:text-brand"><ArrowLeft size={14} /></button>}
             Tu solicitud
           </h1>
@@ -299,39 +365,39 @@ function Conversation({ token, data, reload, onBack }: { token: string; data: Po
         </div>
         {!r.submitted_at && <p className="mt-2 text-sm text-muted">Aún no has enviado el formulario. Puedes conversar libremente {wide ? 'a la derecha' : 'abajo'} o completarlo cuando quieras con el botón «Completar formulario».</p>}
         {r.submitted_at && <details className="mt-2" open={wide || messages.length === 0}>
-          <summary className="cursor-pointer text-sm font-medium text-brand">Ver datos de la solicitud</summary>
+          <summary className="request-band cursor-pointer text-sm font-semibold text-fg marker:text-brand">Ver datos de la solicitud</summary>
           <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">{summary.map(([k, v]) => <div key={k}><dt className="text-xs text-muted">{k}</dt><dd className="break-words">{v}</dd></div>)}</dl>
           {r.description && <p className="mt-3 whitespace-pre-wrap text-sm">{r.description}</p>}
           {r.observations && <p className="mt-2 whitespace-pre-wrap text-sm text-muted">{r.observations}</p>}
-          {r.request_type === 'loan' && <LoanSummary token={token} closed={closed} ocNumber={r.oc_number} invoiceNumber={r.invoice_number} quotes={attachments.filter(a => a.kind === 'quotation' && !a.item_id)} resolve={resolve} onUploaded={() => reload(true)} />}
+          {r.request_type === 'loan' && <LoanSummary token={token} closed={closed} ocNumber={r.oc_number} invoiceNumber={r.invoice_number} documents={attachments} resolve={resolve} onUploaded={() => reload(true)} onRemoveOrder={askDelete} />}
           {passengers.length > 0 && (
-            <div className="mt-3"><p className="text-xs font-semibold uppercase tracking-wide text-muted">Pasajeros</p>
+            <div className="mt-3"><h3 className="request-heading mb-2">Pasajeros</h3>
               <ul className="mt-1 space-y-2">{passengers.map(p => (
                 <li key={p.id} className="rounded-lg border border-line p-2 text-sm">
                   <p className="font-medium">{p.first_names} {p.last_names}</p><p className="text-xs text-muted">{p.document_type} {p.document_number} · Nac. {dmy(p.birth_date)}</p>
                   <AttachmentList items={attachments.filter(a => a.passenger_id === p.id)} resolve={resolve} />
                 </li>))}</ul></div>
           )}
-          {general.length > 0 && <div className="mt-3"><p className="text-xs font-semibold uppercase tracking-wide text-muted">Archivos complementarios</p><AttachmentList items={general} resolve={resolve} /></div>}
+          {general.length > 0 && <div className="mt-3"><h3 className="request-heading mb-2">Archivos complementarios</h3><AttachmentList items={general} resolve={resolve} /></div>}
         </details>}
       </section>
 
       <section className="card portal-fade shrink-0 p-4 sm:p-5" aria-label="Requerimientos">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold">Tus requerimientos</h2>
+          <h2 className="request-heading">Tus requerimientos</h2>
           {!closed && <button type="button" className="btn-ghost !py-1 text-xs" onClick={() => setForm('add')}><Plus size={12} />Agregar otro</button>}
         </div>
         <ul className="mt-2 space-y-2">
           {items.map(it => (
             <li key={it.id} className="rounded-lg border border-line p-3">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-sm font-medium">{typeLabel(it.request_type)}</p>
+                <h3 className="text-sm font-semibold">{typeLabel(it.request_type)}</h3>
                 {!closed && <button type="button" className="btn-ghost !px-2 !py-0.5 text-xs" onClick={() => setForm(it)}><Pencil size={11} />Editar</button>}
               </div>
               <dl className="mt-1.5 grid grid-cols-2 gap-x-4 gap-y-1 text-sm">{factsOf(it.details).map(([k, v]) => <div key={k}><dt className="text-[11px] text-muted">{k}</dt><dd className="break-words">{v}</dd></div>)}</dl>
               {it.description && <p className="mt-1.5 whitespace-pre-wrap text-sm">{it.description}</p>}
               {it.observations && <p className="mt-1 whitespace-pre-wrap text-xs text-muted">{it.observations}</p>}
-              {it.request_type === 'loan' && <LoanSummary token={token} itemId={it.id} closed={closed} ocNumber={it.oc_number} invoiceNumber={it.invoice_number} quotes={it.attachments.filter(a => a.kind === 'quotation')} resolve={resolve} onUploaded={() => reload(true)} />}
+              {it.request_type === 'loan' && <LoanSummary token={token} itemId={it.id} closed={closed} ocNumber={it.oc_number} invoiceNumber={it.invoice_number} documents={it.attachments} resolve={resolve} onUploaded={() => reload(true)} onRemoveOrder={askDelete} />}
               {it.passengers.length > 0 && (
                 <ul className="mt-2 space-y-1.5">{it.passengers.map(p => (
                   <li key={p.id} className="rounded-lg border border-line p-2 text-sm">
@@ -347,7 +413,7 @@ function Conversation({ token, data, reload, onBack }: { token: string; data: Po
       </div>
 
       <section className="card portal-fade flex min-h-[60dvh] flex-col p-3 sm:p-4 lg:min-h-0 lg:min-w-0" aria-label="Conversación">
-        <h2 className="mb-2 shrink-0 text-sm font-semibold">Conversación con la agencia</h2>
+        <h2 className="request-heading request-band mb-3 shrink-0">Conversación con la agencia</h2>
         <div ref={list} onScroll={trackList} className="max-h-[65dvh] flex-1 overflow-y-auto pb-3 pr-1 lg:max-h-none lg:overscroll-contain" aria-live="polite">
           <div ref={content} className="space-y-3">
             {messages.length === 0 && <p className="py-6 text-center text-sm text-muted">{r.client_name.trim() ? `Hola, ${r.client_name.trim().split(' ')[0]}. ` : 'Hola. '}{r.submitted_at ? 'Tu solicitud fue enviada. La agencia te responderá aquí.' : 'Escríbenos lo que necesitas: la agencia te responderá en este mismo chat.'}</p>}
@@ -358,7 +424,7 @@ function Conversation({ token, data, reload, onBack }: { token: string; data: Po
                   {m.reply_to && (() => { const q = byId.get(m.reply_to); return <QuoteBlock label={q ? labelOf(q) : ''} text={q ? textOf(q) : ''} deleted={!q} onJump={() => jumpToMessage(m.reply_to!)} dark={admin || m.author === 'client'} /> })()}
                   <p className={`mb-0.5 text-[11px] font-medium ${admin ? 'opacity-90' : m.author === 'client' ? 'opacity-80' : 'text-muted'}`}>{admin ? 'Administrador' : m.author === 'client' ? 'Tú' : 'Aires y Destinos'} · {when(m.created_at)}</p>
                   {body && <p className="whitespace-pre-wrap break-words">{body}</p>}
-                  <AttachmentList items={attOf(m.id)} resolve={resolve} auto canRemove={mine} onRemove={a => { setDelError(''); setDeleting(a) }} />
+                  <AttachmentList items={attOf(m.id)} resolve={resolve} auto canRemove={mine} onRemove={askDelete} />
                 </div>
               </MessageRow>
             )})}
@@ -388,8 +454,10 @@ function Conversation({ token, data, reload, onBack }: { token: string; data: Po
           </form>
         )}
       </section>
-      <ConfirmDialog open={!!deleting} title="Eliminar archivo" confirmLabel="Eliminar archivo" danger busy={delBusy} error={delError} onCancel={() => setDeleting(null)} onConfirm={confirmDelete}>
-        <p>Se eliminará definitivamente <b>{deleting?.file_name}</b> de la conversación. La agencia dejará de verlo y no se podrá recuperar.</p>
+      <ConfirmDialog open={!!deleting} title={deleting?.kind === 'purchase_order' ? 'Eliminar archivo de la OC' : 'Eliminar archivo'} confirmLabel="Eliminar archivo" danger busy={delBusy} error={delError} onCancel={() => setDeleting(null)} onConfirm={confirmDelete}>
+        {deleting?.kind === 'purchase_order'
+          ? <p className="[overflow-wrap:anywhere]">¿Quieres eliminar <b>{deleting.file_name}</b>? La agencia dejará de verlo. El número de OC y los demás archivos se conservarán.</p>
+          : <p className="[overflow-wrap:anywhere]">Se eliminará definitivamente <b>{deleting?.file_name}</b> de la conversación. La agencia dejará de verlo y no se podrá recuperar.</p>}
       </ConfirmDialog>
     </div>
   )

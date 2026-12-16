@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import { Check, Eye, EyeOff, LogOut, MessageSquare, Moon, Send, Sun, X } from 'lucide-react'
+import { Check, ClipboardList, Eye, EyeOff, FileText, LogOut, MessageSquare, Moon, Send, Sun, X } from 'lucide-react'
 import { AdminBadge, ADMIN_BUBBLE, parseAdmin } from '../../components/AdminMessage'
 import { jumpToMessage, MessageRow, previewOf, QuoteBlock, ReplyBar } from '../../components/MessageReply'
 import { AttachmentCard, type UrlResolver } from '../../components/AttachmentPreview'
+import { LoanDocuments } from '../../components/LoanDocuments'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { detailFacts } from '../../components/RequestConversation'
 import { AgencyLogo, Drawer, Empty, Loading, Spinner } from '../../components/ui'
@@ -130,15 +131,17 @@ function Requirement({ title, type, description, observations, details, ocNumber
   const facts = detailFacts(details)
   return (
     <div className="rounded-lg border border-line p-3">
-      <p className="text-sm font-medium">{title} <span className="font-normal text-muted">· {typeLabel(type)}</span></p>
+      <h4 className="text-sm font-semibold">{title} <span className="font-normal text-muted">· {typeLabel(type)}</span></h4>
       {facts.length > 0 && <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3">{facts.map(([k, v]) => <div key={k}><dt className="text-xs text-muted">{k}</dt><dd className="break-words text-sm">{v}</dd></div>)}</dl>}
       {description && <p className="mt-2 whitespace-pre-wrap text-sm">{description}</p>}
       {observations && <p className="mt-1 whitespace-pre-wrap text-sm text-muted">{observations}</p>}
       {type === 'loan' && <div className="mt-3 rounded-lg border border-line bg-surface2/50 p-3">
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted">Seguimiento de Préstamos</p>
+        <h5 className="request-heading">Seguimiento de préstamos</h5>
         <dl className="mt-2 grid grid-cols-2 gap-2 text-sm"><div><dt className="text-xs text-muted">Número de OC</dt><dd className="break-words">{ocNumber || 'Pendiente'}</dd></div><div><dt className="text-xs text-muted">Factura</dt><dd className="break-words">{invoiceNumber || 'Pendiente de facturar'}</dd></div></dl>
-        <p className="mt-3 text-xs font-medium">Cotización</p>
-        {files.some(a => a.kind === 'quotation') ? <ul className="mt-1 space-y-1">{files.filter(a => a.kind === 'quotation').map(a => <li key={a.id} className="flex flex-wrap items-center gap-x-2 text-xs"><span>{a.file_name}</span><span className="text-muted">Subida {when(a.created_at)}</span></li>)}</ul> : <p className="mt-1 text-xs text-muted">Aún no se ha subido una cotización.</p>}
+        <h6 className="request-subheading mt-3"><ClipboardList size={16} aria-hidden="true" />Archivo de la OC</h6>
+        <LoanDocuments files={files} kind="purchase_order" resolve={resolve} />
+        <h6 className="request-subheading mt-3"><FileText size={16} aria-hidden="true" />Cotización</h6>
+        <LoanDocuments files={files} kind="quotation" resolve={resolve} />
       </div>}
       {passengers.length > 0 && (
         <div className="mt-2 grid gap-2 sm:grid-cols-2">{passengers.map(p => (
@@ -148,7 +151,7 @@ function Requirement({ title, type, description, observations, details, ocNumber
             {files.filter(a => a.passenger_id === p.id).map(a => <div key={a.id} className="mt-2 w-72 max-w-full"><AttachmentCard att={a} resolve={resolve} /></div>)}
           </div>))}</div>
       )}
-      {files.filter(a => a.kind === 'supporting' || a.kind === 'quotation').length > 0 && <ul className="mt-2 space-y-1">{files.filter(a => a.kind === 'supporting' || a.kind === 'quotation').map(a => <li key={a.id} className="w-72 max-w-full"><AttachmentCard att={a} resolve={resolve} /></li>)}</ul>}
+      {files.filter(a => a.kind === 'supporting').length > 0 && <ul className="mt-2 space-y-1">{files.filter(a => a.kind === 'supporting').map(a => <li key={a.id} className="w-72 max-w-full"><AttachmentCard att={a} resolve={resolve} /></li>)}</ul>}
     </div>
   )
 }
@@ -211,17 +214,17 @@ function ConversationDetail({ id, onClose, onChanged }: { id: string | null; onC
 
   return (
     <>
-      <Drawer open={!!id} onClose={onClose} title="Conversación" wide>
+      <Drawer open={!!id} onClose={onClose} title={<span className="request-heading text-lg">Conversación</span>} wide>
         {!data || !r ? (loadError ? <p role="alert" className="text-sm text-red-500">{loadError}</p> : <Loading />) : (
           <div className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div><h2 className="text-lg font-semibold">{r.employee_name}</h2><p className="text-xs text-muted">Iniciada {when(r.created_at)} · Última actividad {when(r.last_activity_at)}</p></div>
+              <div><h2 className="request-title">{r.employee_name}</h2><p className="text-xs text-muted">Iniciada {when(r.created_at)} · Última actividad {when(r.last_activity_at)}</p></div>
               <Badge status={r.approval_status} />
             </div>
 
             {pending && (
               <section className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-4">
-                <h3 className="text-sm font-semibold">Esta conversación espera tu decisión</h3>
+                <h3 className="text-base font-semibold tracking-tight">Esta conversación espera tu decisión</h3>
                 <p className="mt-1 text-xs text-muted">La decisión aplica a toda la conversación, con todos sus requerimientos. Queda registrada con tu usuario y la fecha.</p>
                 <label className="label mt-3" htmlFor="decision-note">Observaciones (opcional)</label>
                 <textarea id="decision-note" className="input min-h-16" maxLength={2000} value={note} onChange={e => setNote(e.target.value)} />
@@ -232,7 +235,7 @@ function ConversationDetail({ id, onClose, onChanged }: { id: string | null; onC
               </section>
             )}
 
-            <section><h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Requerimientos</h3>
+            <section><h3 className="request-heading request-band mb-3">Requerimientos</h3>
               <div className="space-y-3">
                 {hasMain && <Requirement title="Solicitud principal" type={r.request_type} description={r.description} observations={r.observations} details={r.details} ocNumber={r.oc_number} invoiceNumber={r.invoice_number} passengers={mainPassengers} files={mainFiles} resolve={resolve} />}
                 {data.items.map((it, i) => (
@@ -243,7 +246,7 @@ function ConversationDetail({ id, onClose, onChanged }: { id: string | null; onC
               </div>
             </section>
 
-            <section><h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Conversación</h3>
+            <section><h3 className="request-heading request-band mb-3">Conversación</h3>
               <div ref={list} className="max-h-[50dvh] space-y-3 overflow-y-auto rounded-lg border border-line p-3">
                 {data.messages.length === 0 && <p className="py-4 text-center text-sm text-muted">Aún no hay mensajes.</p>}
                 {data.messages.map(m => { const { admin, text: body } = parseAdmin(m.author, m.body); return (
@@ -271,7 +274,7 @@ function ConversationDetail({ id, onClose, onChanged }: { id: string | null; onC
               )}
             </section>
 
-            <section><h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Historial de aprobación</h3>
+            <section><h3 className="request-heading request-band mb-3">Historial de aprobación</h3>
               {data.approvals.length === 0 ? <p className="text-sm text-muted">Sin movimientos todavía.</p> : (
                 <ol className="space-y-2 border-l-2 border-line pl-4">{[...data.approvals].reverse().map(h => (
                   <li key={h.id} className="relative text-sm">
@@ -319,7 +322,7 @@ function Dashboard({ me }: { me: CompanyPortalMe }) {
   return (
     <>
       <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
-        <div><h1 className="text-xl font-semibold">Conversaciones de {me.company_name}</h1><p className="text-sm text-muted">{rows ? `${rows.length} conversaciones` : 'Cargando…'}{pending > 0 ? ` · ${pending} pendientes de aprobación` : ''}</p></div>
+        <div><h1 className="request-title">Conversaciones de {me.company_name}</h1><p className="text-sm text-muted">{rows ? `${rows.length} conversaciones` : 'Cargando…'}{pending > 0 ? ` · ${pending} pendientes de aprobación` : ''}</p></div>
       </div>
       <div className="card mb-4 flex flex-wrap items-center gap-2 p-3">
         <input className="input md:max-w-xs" placeholder="Buscar por empleado o descripción…" value={search} onChange={e => setSearch(e.target.value)} aria-label="Buscar" />

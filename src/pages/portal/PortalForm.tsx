@@ -29,7 +29,7 @@ const PRIVACY = (
   </div>
 )
 
-const H = ({ children }: { children: string }) => <h3 className="!mt-6 flex items-center gap-2 rounded-lg bg-brand/5 px-3 py-2 text-sm font-semibold"><span className="h-4 w-1 rounded-full bg-brand" />{children}</h3>
+const H = ({ children }: { children: string }) => <h2 className="request-heading request-band !mt-6">{children}</h2>
 
 export interface PortalFormInitial { request_type: RequestType | null; description: string; observations: string; details: Record<string, string | number>; client_name?: string; client_email?: string; client_phone?: string }
 
@@ -149,7 +149,7 @@ export function PortalForm({ token, initial, existing = [], mode = 'create', ite
     <form onSubmit={submit} noValidate className="space-y-4">
       <div className="card portal-fade space-y-4 p-5 sm:p-7">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">{mode === 'add' ? 'Agregar otro requerimiento' : update ? 'Actualizar mi solicitud' : 'Solicitud de servicio'}</h1>
+          <h1 className="request-title">{mode === 'add' ? 'Agregar otro requerimiento' : update ? 'Actualizar mi solicitud' : 'Solicitud de servicio'}</h1>
           <p className="mt-1 text-sm text-muted">{mode === 'add' ? 'Puedes registrar varios servicios en esta misma conversación: cada uno guarda sus propios datos, pasajeros y archivos.'
             : update ? 'Cambia lo que necesites. Se conservan tus mensajes, documentos y datos anteriores.'
             : `${name.trim() ? `Hola, ${name.trim().split(' ')[0]}. ` : ''}Cuéntanos qué necesitas. Todos los campos son opcionales: diligencia solo lo que tengas y guarda cuando quieras.`}</p>
@@ -241,14 +241,14 @@ export function PortalForm({ token, initial, existing = [], mode = 'create', ite
         <Field label={descLabel} error={err('description')}><textarea className={`input min-h-24 ${err('description') ? '!border-red-500' : ''}`} value={description} maxLength={4000} onChange={e => { setDescription(e.target.value); clearBad('description') }} /></Field>
         <Field label="Observaciones adicionales"><textarea className="input min-h-16" value={observations} maxLength={4000} onChange={e => setObservations(e.target.value)} /></Field>
 
-        {type && usePax && <H>'Pasajeros'</H>}
+        {type && usePax && <H>Pasajeros</H>}
         {type && usePax && err('pax') && <p role="alert" className="text-sm text-red-500">{err('pax')}</p>}
         {type && usePax && existing.length > 0 && (
           <p className="text-sm text-muted">Ya registrados: <b className="text-fg">{existing.map(p => `${p.first_names} ${p.last_names}`).join(', ')}</b>. Aquí solo agregas pasajeros nuevos.</p>
         )}
         {type && usePax && pax.map((p, i) => (
           <div key={p.id} className="relative space-y-3 rounded-xl border border-line p-3">
-            <p className="text-sm font-medium">Pasajero {existing.length + i + 1}</p>
+            <h3 className="request-subheading">Pasajero {existing.length + i + 1}</h3>
             {(!need || existing.length + pax.length > 1) && <button type="button" onClick={() => setPax(x => x.filter((_, j) => j !== i))} className="absolute right-2 top-2 text-muted hover:text-red-500" aria-label={`Quitar pasajero ${existing.length + i + 1}`}><Trash2 size={14} /></button>}
             <div className="grid gap-3 sm:grid-cols-2">
               <TextInput label="Nombres" value={p.first_names} error={err(`p${i}_first_names`)} onChange={e => setPaxField(i, 'first_names', e.target.value)} autoComplete="off" />

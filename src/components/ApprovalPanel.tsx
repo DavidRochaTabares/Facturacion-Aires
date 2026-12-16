@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { RotateCcw } from 'lucide-react'
+import { History, RotateCcw } from 'lucide-react'
 import { companyAccessAdmin } from '../services/companyPortal'
 import { APPROVAL_ACTION_LABEL, APPROVAL_CLS, APPROVAL_LABEL, type ApprovalEvent, type ApprovalStatus } from '../types/company'
 import { Spinner } from './ui'
@@ -34,7 +34,7 @@ export function ApprovalPanel({ requestId, companyName, status, version, onChang
   return (
     <section className="rounded-xl border border-line p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Aprobación de {companyName}</h3>
+        <h3 className="request-heading">Aprobación de {companyName}</h3>
         {status && <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${APPROVAL_CLS[status]}`}>{APPROVAL_LABEL[status]}</span>}
       </div>
       {reopened && <p role="status" className="mt-3 flex items-start gap-2 rounded-lg bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-200"><RotateCcw size={14} className="mt-0.5 shrink-0" />Estaba aprobada y volvió a pendiente porque se agregó un nuevo requerimiento ({when(last!.created_at)}).</p>}
@@ -48,7 +48,7 @@ export function ApprovalPanel({ requestId, companyName, status, version, onChang
         <button className="btn-primary" disabled={!next || busy} onClick={apply}>{busy && <Spinner />}Aplicar</button>
       </div>
       {error && <p role="alert" className="mt-2 text-sm text-red-500">{error}</p>}
-      <h4 className="mb-2 mt-4 text-xs font-semibold uppercase tracking-wide text-muted">Historial</h4>
+      <h4 className="request-subheading mb-2 mt-4 border-t border-line pt-3"><History size={16} aria-hidden="true" />Historial</h4>
       {!events ? <p className="text-sm text-muted">Cargando…</p> : events.length === 0 ? <p className="text-sm text-muted">Sin movimientos.</p> : (
         <ol className="space-y-2 border-l-2 border-line pl-4">{[...events].reverse().map(h => (
           <li key={h.id} className="relative text-sm">
