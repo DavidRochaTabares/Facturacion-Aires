@@ -3,7 +3,7 @@ import { CheckCircle2, ClipboardList, Copy, Eye, FileText, FileUp, KeyRound, Loc
 import { copyText } from '../lib/clipboard'
 import { companyAccessAdmin } from '../services/companyPortal'
 import { requestsService, type CleanupResult } from '../services/requests'
-import { displayStatus, typeLabel, type ClientRequestFull, type RequestAttachment, type RequestMessage } from '../types/requests'
+import { displayStatus, typeLabel, type ClientRequestFull, type LoanDetails, type RequestAttachment, type RequestMessage } from '../types/requests'
 import { AdminBadge, ADMIN_BUBBLE, parseAdmin } from './AdminMessage'
 import { jumpToMessage, MessageRow, previewOf, QuoteBlock, ReplyBar } from './MessageReply'
 import { ApprovalPanel } from './ApprovalPanel'
@@ -12,6 +12,7 @@ import { ConfirmDialog } from './ConfirmDialog'
 import { Drawer, Loading, Modal, Spinner } from './ui'
 import { createLoanQuotePdf, loanQuoteMoney, quoteAmounts } from '../lib/loanQuotePdf'
 import { LoanDocuments } from './LoanDocuments'
+import { LoanDetailsEditor } from './LoanDetailsEditor'
 import { PdfPreview } from './PdfPreview'
 
 const when = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('es-CO', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—')
@@ -296,6 +297,24 @@ export default function RequestConversation({ id, onClose, onChanged }: { id: st
   const mainPax = full?.passengers.filter(p => !p.item_id) ?? []
   const mainSupporting = full?.attachments.filter(a => a.kind === 'supporting' && !a.item_id) ?? []
 
+  const loanDetailsSaved = async (requestId: string, itemId: string | null, values: LoanDetails) => {
+    const update = <T extends { details: Record<string, string | number>; description: string; observations: string }>(previous: T): T => {
+      const details = { ...previous.details }
+      for (const key of ['requested_item', 'loan_notes'] as const) {
+        if (values[key]) details[key] = values[key]
+        else delete details[key]
+      }
+      return { ...previous, details, description: values.description, observations: values.observations }
+    }
+    setFull(previous => {
+      if (!previous || previous.id !== requestId) return previous
+      if (itemId === null) return update(previous)
+      return { ...previous, items: previous.items.map(item => item.id === itemId ? update(item) : item) }
+    })
+    await load(true)
+    changed.current()
+  }
+
   const askRemoveFile = (file: RequestAttachment) => {
     setActionError('')
     setAction({ kind: 'del-attachment', file })
@@ -347,6 +366,8 @@ export default function RequestConversation({ id, onClose, onChanged }: { id: st
               <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">{facts.map(([k, v]) => <div key={k}><dt className="text-xs text-muted">{k}</dt><dd className="break-words text-sm">{v}</dd></div>)}</dl>
               {full.description && <p className="mt-3 whitespace-pre-wrap text-sm">{full.description}</p>}
               {full.observations && <p className="mt-2 whitespace-pre-wrap text-sm text-muted">{full.observations}</p>}
+              {full.request_type === 'loan' && <LoanDetailsEditor key={`${full.id}-edit-main`} requestId={full.id} itemId={null} details={full.details}
+                description={full.description} observations={full.observations} onSaved={values => loanDetailsSaved(full.id, null, values)} />}
               {full.request_type === 'loan' && <LoanTracking key={`${full.id}-main`} requestId={full.id} itemId={null} ocNumber={full.oc_number} invoiceNumber={full.invoice_number} documents={full.attachments.filter(a => !a.item_id)} resolve={resolve} companyName={full.company_name} quoteDescription={[full.details.requested_item, full.details.loan_notes, full.description, full.observations].filter(Boolean).join('\n')} onSaved={() => load(true)} onRemoveQuote={askRemoveFile} />}
             </section>
 
@@ -381,6 +402,8 @@ export default function RequestConversation({ id, onClose, onChanged }: { id: st
                       <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3">{detailFacts(it.details).map(([k, v]) => <div key={k}><dt className="text-xs text-muted">{k}</dt><dd className="break-words text-sm">{v}</dd></div>)}</dl>
                       {it.description && <p className="mt-2 whitespace-pre-wrap text-sm">{it.description}</p>}
                       {it.observations && <p className="mt-1 whitespace-pre-wrap text-sm text-muted">{it.observations}</p>}
+                      {it.request_type === 'loan' && <LoanDetailsEditor requestId={full.id} itemId={it.id} details={it.details}
+                        description={it.description} observations={it.observations} onSaved={values => loanDetailsSaved(full.id, it.id, values)} />}
                       {it.request_type === 'loan' && <LoanTracking key={it.id} requestId={full.id} itemId={it.id} ocNumber={it.oc_number} invoiceNumber={it.invoice_number} documents={full.attachments.filter(a => a.item_id === it.id)} resolve={resolve} companyName={full.company_name} quoteDescription={[it.details.requested_item, it.details.loan_notes, it.description, it.observations].filter(Boolean).join('\n')} onSaved={() => load(true)} onRemoveQuote={askRemoveFile} />}
                       {pax.length > 0 && (
                         <div className="mt-2 grid gap-2 sm:grid-cols-2">{pax.map(p => (

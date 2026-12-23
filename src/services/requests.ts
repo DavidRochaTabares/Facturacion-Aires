@@ -1,7 +1,7 @@
 import { supabase } from '../lib/supabase'
 import { normalizeDocFile } from '../lib/files'
 import { queueRefresh } from '../lib/refresh'
-import type { ClientRequestFull, ClientRequestItem, ClientRequestRow, RequestAttachment, RequestMessage, RequestPassenger, RequestType } from '../types/requests'
+import type { ClientRequestFull, ClientRequestItem, ClientRequestRow, LoanDetails, RequestAttachment, RequestMessage, RequestPassenger, RequestType } from '../types/requests'
 
 // Agency side of "Solicitudes de clientes". Every call runs with the agency's Supabase session: RLS and the cr_* functions validate session and
 // permissions in the database on every operation. No privileged key exists in the browser.
@@ -133,6 +133,14 @@ export const requestsService = {
 
   async saveLoanTracking(id: string, itemId: string | null, ocNumber: string, invoiceNumber: string): Promise<void> {
     const { error } = await supabase.rpc('agency_update_loan_tracking', { p_request: id, p_item: itemId, p_oc_number: ocNumber.trim(), p_invoice_number: invoiceNumber.trim() })
+    if (error) fail(error)
+    queueRefresh()
+  },
+
+  async editLoanDetails(id: string, itemId: string | null, original: LoanDetails, values: LoanDetails): Promise<void> {
+    const { error } = await supabase.rpc('agency_edit_loan_details', {
+      p_request: id, p_item: itemId, p_original: original, p_values: values,
+    })
     if (error) fail(error)
     queueRefresh()
   },

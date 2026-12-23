@@ -18,6 +18,13 @@ export interface RequestAttachment {
 }
 export interface RequestMessage { id: string; author: 'client' | 'agency'; body: string; created_at: string; reply_to?: string | null }
 
+export interface LoanDetails {
+  requested_item: string
+  loan_notes: string
+  description: string
+  observations: string
+}
+
 /** What the agency sees in the inbox. */
 export interface ClientRequestRow {
   id: string; created_at: string; client_name: string; client_email: string; client_phone: string; request_type: RequestType | null; description: string
