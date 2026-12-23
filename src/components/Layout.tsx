@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Navigate, Outlet, useNavigate } from 'react-router-dom'
-import { Bell, BellOff, Building, Building2, BedDouble, Bus, HandCoins, LayoutDashboard, ListChecks, LogOut, Menu, Moon, Plane, Sparkles, Sun, BarChart3, Landmark, Utensils, Calculator as CalcIcon, CreditCard, RefreshCw, MessageSquare } from 'lucide-react'
+import { Bell, BellOff, Building, Building2, BedDouble, Bus, HandCoins, LayoutDashboard, ListChecks, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Plane, Sparkles, Sun, BarChart3, Landmark, Utensils, Calculator as CalcIcon, CreditCard, RefreshCw, MessageSquare } from 'lucide-react'
 import { refreshAll, useAppUpdate, useAsync, useAuth, useTheme } from '../hooks'
 import { dataService } from '../services'
 import { enablePush, pushState, syncPush, type PushState } from '../lib/push'
@@ -19,6 +19,8 @@ export function ProtectedLayout() {
   const { session, loading, signOut } = useAuth()
   const { theme, toggle } = useTheme()
   const [open, setOpen] = useState(false)
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem('aires.sidebar.collapsed') === 'true')
+  useEffect(() => { localStorage.setItem('aires.sidebar.collapsed', String(collapsed)) }, [collapsed])
   const [calcOpen, setCalcOpen] = useState(false)
   // Number of conversations with unread client messages (cheap head-count query; checked every minute while the tab is visible)
   const unread = useAsync(() => requestsService.unreadTotal().catch(() => 0), [])
@@ -92,38 +94,48 @@ export function ProtectedLayout() {
   return (
     <div className="min-h-screen lg:flex">
       {open && <div className="fixed inset-0 z-30 bg-black/40 lg:hidden" onClick={() => setOpen(false)} />}
-      <aside className={`fixed inset-y-0 left-0 z-40 w-64 bg-surface border-r border-line flex flex-col transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}>
-        <div className="flex items-center gap-3 px-5 h-16 border-b border-line"><AgencyLogo /><span className="ml-auto hidden lg:block">{refreshBtn}</span></div>
-        <nav className="flex-1 overflow-y-auto p-3 space-y-5" onClick={() => setOpen(false)}>
+      <aside className={`agency-sidebar fixed inset-y-0 left-0 z-40 w-64 shrink-0 bg-surface border-r border-line flex flex-col transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'} ${collapsed ? 'agency-sidebar-collapsed' : ''}`}>
+        <div className="sidebar-header relative flex shrink-0 items-center gap-3 px-5 h-16 border-b border-line">
+          <AgencyLogo />
+          <span className="sidebar-header-refresh ml-auto hidden lg:block">{refreshBtn}</span>
+          <button type="button" onClick={() => setCollapsed(value => !value)} aria-label={collapsed ? 'Desplegar menú lateral' : 'Plegar menú lateral'} title={collapsed ? 'Desplegar menú lateral' : 'Plegar menú lateral'} aria-expanded={!collapsed} aria-controls="agency-navigation" className="sidebar-toggle hidden h-9 w-9 shrink-0 place-items-center rounded-lg text-muted hover:bg-surface2 hover:text-fg focus-visible:ring-2 focus-visible:ring-brand lg:grid">
+            {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+          </button>
+        </div>
+        <nav id="agency-navigation" aria-label="Menú principal" className="sidebar-nav min-h-0 flex-1 overflow-y-auto p-3 space-y-5" onClick={() => setOpen(false)}>
           {groups.map(g => (
             <div key={g.title}>
-              <p className="px-3 mb-1 text-[11px] font-semibold uppercase tracking-wider text-muted">{g.title}</p>
-              {g.items.map(i => <NavLink key={i.to} to={i.to} className={link}><i.icon size={18} />{i.label}{badge(i.to) > 0 && <span aria-label={`${badge(i.to)} pendientes`} className={`ml-auto rounded-full px-1.5 text-[11px] font-semibold ${i.to === '/solicitudes' ? 'bg-brand text-white dark:text-slate-900' : 'bg-amber-500 text-white dark:text-slate-900'}`}>{badge(i.to)}</span>}</NavLink>)}
+              <p className="sidebar-group-title px-3 mb-1 text-[11px] font-semibold uppercase tracking-wider text-muted">{g.title}</p>
+              {g.items.map(i => <NavLink key={i.to} to={i.to} title={i.label} className={({ isActive }) => `sidebar-item relative ${link({ isActive })}`}><i.icon size={18} className="shrink-0" /><span className="sidebar-label">{i.label}</span>{badge(i.to) > 0 && <span aria-label={`${badge(i.to)} pendientes`} className={`sidebar-badge ml-auto rounded-full px-1.5 text-[11px] font-semibold ${i.to === '/solicitudes' ? 'bg-brand text-white dark:text-slate-900' : 'bg-amber-500 text-white dark:text-slate-900'}`}>{badge(i.to)}</span>}</NavLink>)}
             </div>
           ))}
           <div>
-            <p className="px-3 mb-1 text-[11px] font-semibold uppercase tracking-wider text-muted">Herramientas</p>
-            <button type="button" aria-pressed={calcOpen} onClick={() => setCalcOpen(o => !o)} className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm transition ${calcOpen ? 'bg-brand/10 text-brand font-medium' : 'text-muted hover:bg-surface2 hover:text-fg'}`}><CalcIcon size={18} />Calculadora</button>
+            <p className="sidebar-group-title px-3 mb-1 text-[11px] font-semibold uppercase tracking-wider text-muted">Herramientas</p>
+            <button type="button" title="Calculadora" aria-pressed={calcOpen} onClick={() => setCalcOpen(o => !o)} className={`sidebar-item flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm transition ${calcOpen ? 'bg-brand/10 text-brand font-medium' : 'text-muted hover:bg-surface2 hover:text-fg'}`}><CalcIcon size={18} className="shrink-0" /><span className="sidebar-label">Calculadora</span></button>
           </div>
         </nav>
-        <div className="shrink-0 space-y-1 border-t border-line bg-surface2/60 p-3">
-          <p className="px-3 pb-0.5 text-[11px] font-semibold uppercase tracking-wider text-muted">Sistema</p>
-          <div className="flex items-center justify-between rounded-lg px-3 py-1 text-sm text-muted">
+        <div className="sidebar-footer shrink-0 space-y-1 border-t border-line bg-surface2/60 p-3">
+          <p className="sidebar-group-title px-3 pb-0.5 text-[11px] font-semibold uppercase tracking-wider text-muted">Sistema</p>
+          <div className="sidebar-compact-refresh hidden">{refreshBtn}</div>
+          <div className="sidebar-theme-expanded flex items-center justify-between rounded-lg px-3 py-1 text-sm text-muted">
             <span className="flex items-center gap-3">{theme === 'dark' ? <Moon size={18} /> : <Sun size={18} />}{theme === 'dark' ? 'Modo oscuro' : 'Modo claro'}</span>
             <ThemeSwitch dark={theme === 'dark'} onToggle={toggle} />
           </div>
+          <button type="button" onClick={toggle} aria-label={theme === 'dark' ? 'Activar modo claro' : 'Activar modo oscuro'} title={theme === 'dark' ? 'Activar modo claro' : 'Activar modo oscuro'} className="sidebar-theme-compact hidden h-9 w-full place-items-center rounded-lg text-muted hover:bg-surface2 hover:text-fg">
+            {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
+          </button>
           {push !== 'unsupported' && (
             <>
               <button type="button" onClick={push === 'needs-install' ? () => setPushMsg('En iPhone: abre el menú Compartir y elige «Añadir a pantalla de inicio»; luego abre la app instalada y activa las notificaciones.') : togglePush} disabled={push === 'denied' || push === 'granted'}
-                className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-muted transition hover:bg-surface2 hover:text-fg disabled:opacity-60">
+                title={push === 'granted' ? 'Notificaciones activas' : push === 'denied' ? 'Notificaciones bloqueadas' : 'Activar notificaciones'} className="sidebar-item flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-muted transition hover:bg-surface2 hover:text-fg disabled:opacity-60">
                 {push === 'granted' ? <Bell size={18} className="text-brand" /> : <BellOff size={18} />}
-                {push === 'granted' ? 'Notificaciones activas' : push === 'denied' ? 'Notificaciones bloqueadas' : 'Activar notificaciones'}
+                <span className="sidebar-label">{push === 'granted' ? 'Notificaciones activas' : push === 'denied' ? 'Notificaciones bloqueadas' : 'Activar notificaciones'}</span>
               </button>
-              {pushMsg && <p role="status" className="px-3 pb-1 text-xs text-muted">{pushMsg}</p>}
+              {pushMsg && <p role="status" className="sidebar-push-message px-3 pb-1 text-xs text-muted">{pushMsg}</p>}
             </>
           )}
-          <button className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-red-600 transition hover:bg-red-500/10 dark:text-red-400" onClick={async () => { await signOut(); nav('/login') }}><LogOut size={18} />Cerrar sesión</button>
-          <div className="mt-3 border-t border-line px-3 pt-3"><PoweredBy /></div>
+          <button title="Cerrar sesión" className="sidebar-item flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-red-600 transition hover:bg-red-500/10 dark:text-red-400" onClick={async () => { await signOut(); nav('/login') }}><LogOut size={18} className="shrink-0" /><span className="sidebar-label">Cerrar sesión</span></button>
+          <div className="sidebar-brand mt-3 border-t border-line px-3 pt-3"><PoweredBy /></div>
         </div>
       </aside>
       <div className="flex-1 min-w-0">

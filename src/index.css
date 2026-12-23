@@ -21,6 +21,66 @@ body{@apply bg-bg text-fg font-sans antialiased}
 .request-subheading>svg{@apply shrink-0 text-brand}
 }
 
+@screen lg {
+  .agency-sidebar {
+    transition: width 180ms ease;
+  }
+  .agency-sidebar-collapsed {
+    @apply w-[76px];
+  }
+  .agency-sidebar-collapsed .sidebar-header {
+    @apply justify-center px-2;
+  }
+  .agency-sidebar-collapsed .sidebar-toggle {
+    @apply absolute -right-3 top-1/2 h-7 w-7 -translate-y-1/2 rounded-full border border-line bg-surface shadow-soft;
+  }
+  .agency-sidebar-collapsed .sidebar-header-refresh,
+  .agency-sidebar-collapsed .sidebar-theme-expanded {
+    @apply hidden;
+  }
+  .agency-sidebar-collapsed .sidebar-nav {
+    @apply space-y-3 px-2 py-3;
+    scrollbar-width: thin;
+  }
+  .agency-sidebar-collapsed .sidebar-nav > div + div {
+    @apply border-t border-line pt-3;
+  }
+  .agency-sidebar-collapsed .sidebar-group-title,
+  .agency-sidebar-collapsed .sidebar-label {
+    @apply sr-only;
+  }
+  .agency-sidebar-collapsed .sidebar-item {
+    @apply min-h-10 justify-center gap-0 px-0 py-2;
+  }
+  .agency-sidebar-collapsed .sidebar-badge {
+    @apply absolute right-0.5 top-0 ml-0 max-w-full rounded-full px-1 text-[10px] leading-4;
+  }
+  .agency-sidebar-collapsed .sidebar-footer {
+    @apply relative px-2 py-2;
+  }
+  .agency-sidebar-collapsed .sidebar-compact-refresh {
+    @apply flex justify-center;
+  }
+  .agency-sidebar-collapsed .sidebar-theme-compact {
+    @apply grid;
+  }
+  .agency-sidebar-collapsed .sidebar-push-message {
+    @apply absolute bottom-10 left-full z-50 ml-2 w-64 rounded-lg border border-line bg-surface p-3 shadow-lg;
+  }
+  .agency-sidebar-collapsed .sidebar-brand {
+    @apply mt-2 px-1 pt-2;
+  }
+  .agency-sidebar-collapsed .sidebar-brand > div {
+    @apply justify-center gap-0 text-[0px];
+  }
+  .agency-sidebar-collapsed .sidebar-brand img {
+    @apply h-auto max-w-full;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .agency-sidebar { transition: none; }
+}
+
 /* Theme switch (neumorphic) */
 .theme-switch{--container-width:5em;--container-height:2.4em;--width:0.6em;--hover-width:0.8em;--offset:0.28em;--radius-btn:9px;
   --bg-light:#e8ecf2;--bg-dark:#1a1d24;--accent-light:#4f46e5;--accent-dark:#14b8a6;--icon-muted:#64748b;
