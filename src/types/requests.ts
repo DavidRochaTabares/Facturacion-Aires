@@ -35,12 +35,14 @@ export interface ClientRequestRow {
 export interface ClientRequestItem {
   id: string; request_type: RequestType; description: string; observations: string; details: Record<string, string | number>; created_at: string
   oc_number: string; invoice_number: string
+  quote_description?: string
 }
 export interface ClientRequestFull extends ClientRequestRow {
   observations: string; details: Record<string, string | number>; closed_at: string | null; closed_by: string | null; reopened_at: string | null
   details_history: { request_type: RequestType | null; details: Record<string, string | number>; description: string; changed_at: string }[]
   passengers: RequestPassenger[]; messages: RequestMessage[]; attachments: RequestAttachment[]; items: ClientRequestItem[]
   oc_number: string; invoice_number: string
+  quote_description: string
 }
 
 /** An additional requirement in the client's conversation, with its own passengers and files. */

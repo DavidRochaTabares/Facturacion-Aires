@@ -63,7 +63,7 @@ export function LoanDetailsEditor({ requestId, itemId, details, description, obs
     </div>
     {draft && <Modal open onClose={close} title={<span className="request-heading">Editar datos del préstamo</span>}>
       <form onSubmit={save} className="space-y-3">
-        <p className="text-xs text-muted">Organiza la información en los campos correspondientes. Los datos guardados también se mostrarán al cliente y se usarán en las nuevas cotizaciones.</p>
+        <p className="text-xs text-muted">Organiza la información en los campos correspondientes. Los datos guardados también se mostrarán al cliente. El texto del PDF se prepara en «Descripción para la cotización».</p>
         {fields.map(({ key, label, max, rows }) => <label key={key} className="block text-sm font-medium">
           {label}
           <textarea className="input mt-1 block resize-y font-normal" rows={rows} maxLength={max} value={draft[key]} disabled={saving}

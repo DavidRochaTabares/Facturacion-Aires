@@ -19,8 +19,8 @@ const when = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('es-CO
 const dmy = (d?: string | number) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' }) : '')
 const POLL_MS = 15_000
 
-function LoanTracking({ requestId, itemId, ocNumber, invoiceNumber, documents, resolve, companyName, quoteDescription, onSaved, onRemoveQuote }: {
-  requestId: string; itemId: string | null; ocNumber: string; invoiceNumber: string; documents: RequestAttachment[]; resolve: UrlResolver; companyName: string; quoteDescription: string; onSaved: () => Promise<void>
+function LoanTracking({ requestId, itemId, requirementLabel, ocNumber, invoiceNumber, documents, resolve, companyName, quoteDescription, onSaved, onRemoveQuote }: {
+  requestId: string; itemId: string | null; requirementLabel: string; ocNumber: string; invoiceNumber: string; documents: RequestAttachment[]; resolve: UrlResolver; companyName: string; quoteDescription: string; onSaved: () => Promise<void>
   onRemoveQuote: (file: RequestAttachment) => void
 }) {
   const [saved, setSaved] = useState({ oc: ocNumber ?? '', invoice: invoiceNumber ?? '' })
@@ -32,19 +32,27 @@ function LoanTracking({ requestId, itemId, ocNumber, invoiceNumber, documents, r
   const changed = oc !== saved.oc.trim() || invoice !== saved.invoice.trim()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [savedDescription, setSavedDescription] = useState(quoteDescription)
+  const [descriptionEdit, setDescriptionEdit] = useState<{ original: string; value: string } | null>(null)
+  const [savingDescription, setSavingDescription] = useState(false)
+  const [descriptionError, setDescriptionError] = useState('')
+  const descriptionInput = descriptionEdit?.value ?? savedDescription
+  const descriptionChanged = descriptionInput.trim() !== savedDescription
   const [quoteOpen, setQuoteOpen] = useState(false)
+  const [quoteText, setQuoteText] = useState('')
   const [quotePrice, setQuotePrice] = useState('')
   const [withVat, setWithVat] = useState(true)
   const [preview, setPreview] = useState<{ input: Parameters<typeof createLoanQuotePdf>[0]; file: Blob } | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   useEffect(() => { setSaved({ oc: ocNumber ?? '', invoice: invoiceNumber ?? '' }) }, [ocNumber, invoiceNumber])
+  useEffect(() => { setSavedDescription(quoteDescription) }, [quoteDescription])
   const quoteNumber = `COT-${requestId.slice(0, 8).toUpperCase()}${itemId ? `-${itemId.slice(0, 4).toUpperCase()}` : ''}`
   const price = Number(quotePrice)
   const { total } = quoteAmounts(price, withVat)
   const draft = useMemo(() => ({
-    company: companyName, description: quoteDescription, price, withVat, quoteNumber,
+    company: companyName, description: quoteText, price, withVat, quoteNumber,
     date: new Date().toLocaleDateString('es-CO', { timeZone: 'America/Bogota', day: '2-digit', month: 'long', year: 'numeric' }),
-  }), [companyName, quoteDescription, price, withVat, quoteNumber, quoteOpen])
+  }), [companyName, quoteText, price, withVat, quoteNumber, quoteOpen])
   const quoteFile = preview?.input === draft ? preview.file : null
   useEffect(() => {
     if (!quoteOpen) return
@@ -69,6 +77,30 @@ function LoanTracking({ requestId, itemId, ocNumber, invoiceNumber, documents, r
       return
     } finally { setSaving(false) }
     await onSaved()
+  }
+  const saveDescription = async (): Promise<boolean> => {
+    if (savingDescription || busy) return false
+    if (!descriptionChanged) return true
+    const next = descriptionInput.trim()
+    setSavingDescription(true)
+    setDescriptionError('')
+    try {
+      await requestsService.saveLoanQuoteDescription(requestId, itemId, descriptionEdit?.original ?? savedDescription, next)
+      setSavedDescription(next)
+      setDescriptionEdit(null)
+      await onSaved()
+      return true
+    } catch (e) {
+      setDescriptionError(e instanceof Error ? e.message : 'No se pudo guardar la descripción.')
+      return false
+    } finally { setSavingDescription(false) }
+  }
+  const openQuote = async () => {
+    const description = descriptionInput.trim()
+    if (!description || !(await saveDescription())) return
+    setQuoteText(description)
+    setError('')
+    setQuoteOpen(true)
   }
   const numberField = (key: keyof typeof saved, label: string, placeholder: string) => {
     const value = edits[key] ?? saved[key]
@@ -98,11 +130,14 @@ function LoanTracking({ requestId, itemId, ocNumber, invoiceNumber, documents, r
     finally { setBusy(false) }
   }
   const sendGeneratedQuote = async () => {
-    if (!quoteFile || price <= 0 || busy) return
+    if (!quoteFile || !quoteText || !Number.isSafeInteger(price) || price <= 0 || busy) return
     setBusy(true); setError('')
     try {
       await requestsService.uploadLoanQuote(requestId, itemId, new File([quoteFile], `${quoteNumber}.pdf`, { type: 'application/pdf' }))
-      setQuoteOpen(false); await onSaved()
+      setQuoteOpen(false)
+      setQuotePrice('')
+      setWithVat(true)
+      await onSaved()
     } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo enviar la cotización.') }
     finally { setBusy(false) }
   }
@@ -122,7 +157,30 @@ function LoanTracking({ requestId, itemId, ocNumber, invoiceNumber, documents, r
     </div>
     <div className="mt-3 border-t border-line pt-3">
       <h5 className="request-subheading mb-1"><FileText size={16} aria-hidden="true" />Cotización</h5>
-      <button type="button" className="btn-primary mt-1 !py-1 text-xs" onClick={() => { setError(''); setQuoteOpen(true) }}><Eye size={13} />Generar cotización</button>
+      <div className="mt-2 rounded-lg border border-brand/25 bg-brand/5 p-3">
+        <label className="block text-sm font-semibold">
+          Descripción para la cotización
+          <span className="mt-1 block text-xs font-normal text-muted">Este es el texto que aparecerá en el PDF de {requirementLabel.toLowerCase()}. Escribe aquí la descripción final del servicio.</span>
+          <textarea className="input mt-2 block min-h-24 resize-y font-normal" rows={3} maxLength={4000}
+            placeholder="Escribe la descripción que se mostrará en la cotización…"
+            value={descriptionInput} disabled={busy || savingDescription}
+            onChange={e => {
+              const value = e.target.value
+              setDescriptionEdit(prev => value === savedDescription ? null : { original: prev?.original ?? savedDescription, value })
+              setDescriptionError('')
+            }} />
+        </label>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <button type="button" className="btn-ghost !py-1 text-xs" disabled={!descriptionChanged || busy || savingDescription} onClick={() => void saveDescription()}>
+            {savingDescription ? <Spinner /> : <Save size={13} />}{savingDescription ? 'Guardando…' : 'Guardar descripción'}
+          </button>
+          {descriptionChanged && <button type="button" disabled={savingDescription} onClick={() => { setDescriptionEdit(null); setDescriptionError('') }} className="btn-ghost !py-1 text-xs">Descartar cambios</button>}
+          {!descriptionChanged && !!savedDescription && <span role="status" className="flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-300"><CheckCircle2 size={14} />Descripción guardada</span>}
+          {descriptionChanged && !savingDescription && <span className="text-xs text-amber-700 dark:text-amber-300">Cambios sin guardar</span>}
+        </div>
+        {descriptionError && <p role="alert" className="mt-2 text-xs text-red-600 dark:text-red-300">{descriptionError}</p>}
+      </div>
+      <button type="button" className="btn-primary mt-2 !py-1 text-xs" disabled={!descriptionInput.trim() || savingDescription || busy} onClick={() => void openQuote()}><Eye size={13} />Generar cotización</button>
       <label className="btn-ghost mt-1 inline-flex cursor-pointer !py-1 text-xs"><FileUp size={13} />Subir cotización<input ref={fileRef} type="file" className="hidden" accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp" disabled={busy} onChange={e => { void upload(e.target.files?.[0]); e.target.value = '' }} /></label>
       <LoanDocuments files={documents} kind="quotation" resolve={resolve} onRemoveQuote={onRemoveQuote} />
     </div>
@@ -131,13 +189,14 @@ function LoanTracking({ requestId, itemId, ocNumber, invoiceNumber, documents, r
       <div className="flex max-h-[95dvh] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-xl">
         <div className="flex items-center justify-between gap-2 border-b border-line p-4">
           <div className="min-w-0"><h2 className="request-heading">Cotización {quoteNumber}</h2>
+            <p className="text-sm font-medium">{requirementLabel}</p>
             {companyName && <p className="break-words text-sm text-muted">{companyName}</p>}
           </div>
           <button type="button" className="btn-ghost !py-1" disabled={busy} onClick={() => { setQuoteOpen(false); setError('') }}>Cerrar</button>
         </div>
         <div className="grid min-h-0 gap-4 overflow-y-auto p-4 md:grid-cols-[250px_minmax(0,1fr)]">
           <div className="space-y-4">
-            <label className="block text-sm text-muted">{withVat ? 'Precio antes de IVA' : 'Precio'}
+            <label className="block text-sm font-medium">{withVat ? 'Precio de este requerimiento antes de IVA' : 'Precio de este requerimiento'}
               <input className="input mt-1" inputMode="numeric" maxLength={15} disabled={busy} value={quotePrice} onChange={e => setQuotePrice(e.target.value.replace(/[^0-9]/g, ''))} placeholder="Ej. 3440000" />
             </label>
             <label className="flex items-center gap-2 text-sm">
@@ -146,7 +205,7 @@ function LoanTracking({ requestId, itemId, ocNumber, invoiceNumber, documents, r
             </label>
             <p className="flex flex-wrap justify-between gap-1 border-t border-line pt-3 text-sm">Total <b>{loanQuoteMoney(total)}</b></p>
             {error && <p role="alert" className="text-sm text-red-500">{error}</p>}
-            <button type="button" className="btn-primary w-full" disabled={busy || !quoteFile || price <= 0} onClick={() => void sendGeneratedQuote()}>
+            <button type="button" className="btn-primary w-full" disabled={busy || !quoteFile || !Number.isSafeInteger(price) || price <= 0} onClick={() => void sendGeneratedQuote()}>
               <Send size={15} />{busy ? 'Enviando…' : 'Enviar al cliente'}
             </button>
           </div>
@@ -368,7 +427,7 @@ export default function RequestConversation({ id, onClose, onChanged }: { id: st
               {full.observations && <p className="mt-2 whitespace-pre-wrap text-sm text-muted">{full.observations}</p>}
               {full.request_type === 'loan' && <LoanDetailsEditor key={`${full.id}-edit-main`} requestId={full.id} itemId={null} details={full.details}
                 description={full.description} observations={full.observations} onSaved={values => loanDetailsSaved(full.id, null, values)} />}
-              {full.request_type === 'loan' && <LoanTracking key={`${full.id}-main`} requestId={full.id} itemId={null} ocNumber={full.oc_number} invoiceNumber={full.invoice_number} documents={full.attachments.filter(a => !a.item_id)} resolve={resolve} companyName={full.company_name} quoteDescription={[full.details.requested_item, full.details.loan_notes, full.description, full.observations].filter(Boolean).join('\n')} onSaved={() => load(true)} onRemoveQuote={askRemoveFile} />}
+              {full.request_type === 'loan' && <LoanTracking key={`${full.id}-main`} requestId={full.id} itemId={null} requirementLabel="Solicitud principal" ocNumber={full.oc_number} invoiceNumber={full.invoice_number} documents={full.attachments.filter(a => !a.item_id)} resolve={resolve} companyName={full.company_name} quoteDescription={full.quote_description ?? ''} onSaved={() => load(true)} onRemoveQuote={askRemoveFile} />}
             </section>
 
             {full.details_history.length > 0 && (
@@ -393,18 +452,18 @@ export default function RequestConversation({ id, onClose, onChanged }: { id: st
 
             {full.items.length > 0 && (
               <section><h3 className="request-heading request-band mb-3">Requerimientos adicionales ({full.items.length})</h3>
-                <div className="space-y-3">{full.items.map(it => {
+                <div className="space-y-3">{full.items.map((it, index) => {
                   const pax = full.passengers.filter(p => p.item_id === it.id)
                   const files = full.attachments.filter(a => a.item_id === it.id && a.kind === 'supporting')
                   return (
                     <div key={it.id} className="rounded-lg border border-line p-3">
-                      <h4 className="text-sm font-semibold">{typeLabel(it.request_type)} <span className="font-normal text-muted">· {when(it.created_at)}</span></h4>
+                      <h4 className="text-sm font-semibold">{typeLabel(it.request_type)} <span className="font-normal text-muted">· {it.request_type === 'loan' && `Requerimiento ${index + 1} · `}{when(it.created_at)}</span></h4>
                       <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3">{detailFacts(it.details).map(([k, v]) => <div key={k}><dt className="text-xs text-muted">{k}</dt><dd className="break-words text-sm">{v}</dd></div>)}</dl>
                       {it.description && <p className="mt-2 whitespace-pre-wrap text-sm">{it.description}</p>}
                       {it.observations && <p className="mt-1 whitespace-pre-wrap text-sm text-muted">{it.observations}</p>}
                       {it.request_type === 'loan' && <LoanDetailsEditor requestId={full.id} itemId={it.id} details={it.details}
                         description={it.description} observations={it.observations} onSaved={values => loanDetailsSaved(full.id, it.id, values)} />}
-                      {it.request_type === 'loan' && <LoanTracking key={it.id} requestId={full.id} itemId={it.id} ocNumber={it.oc_number} invoiceNumber={it.invoice_number} documents={full.attachments.filter(a => a.item_id === it.id)} resolve={resolve} companyName={full.company_name} quoteDescription={[it.details.requested_item, it.details.loan_notes, it.description, it.observations].filter(Boolean).join('\n')} onSaved={() => load(true)} onRemoveQuote={askRemoveFile} />}
+                      {it.request_type === 'loan' && <LoanTracking key={it.id} requestId={full.id} itemId={it.id} requirementLabel={`Requerimiento adicional ${index + 1}`} ocNumber={it.oc_number} invoiceNumber={it.invoice_number} documents={full.attachments.filter(a => a.item_id === it.id)} resolve={resolve} companyName={full.company_name} quoteDescription={it.quote_description ?? ''} onSaved={() => load(true)} onRemoveQuote={askRemoveFile} />}
                       {pax.length > 0 && (
                         <div className="mt-2 grid gap-2 sm:grid-cols-2">{pax.map(p => (
                           <div key={p.id} className="rounded-lg border border-line p-3 text-sm">

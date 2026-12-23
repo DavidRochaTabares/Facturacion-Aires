@@ -60,16 +60,17 @@ export const requestsService = {
 
   async get(id: string): Promise<ClientRequestFull | null> {
     const [r, p, m, a, it] = await Promise.all([
-      supabase.from('client_requests').select(`${LIST_COLS},observations,details,details_history,closed_at,closed_by,reopened_at,oc_number,invoice_number`).eq('id', id).maybeSingle(),
+      supabase.from('client_requests').select(`${LIST_COLS},observations,details,details_history,closed_at,closed_by,reopened_at,oc_number,invoice_number,quote_description`).eq('id', id).maybeSingle(),
       supabase.from('client_request_passengers').select('id,first_names,last_names,document_type,document_number,birth_date,item_id').eq('request_id', id).order('position'),
       supabase.from('client_request_messages').select('id,author,body,created_at,reply_to').eq('request_id', id).order('created_at').order('id'),
       supabase.from('client_request_attachments').select('id,kind,passenger_id,message_id,item_id,file_name,mime_type,size_bytes,uploaded_by,created_at,storage_path').eq('request_id', id).order('created_at'),
-      supabase.from('client_request_items').select('id,request_type,description,observations,details,created_at,oc_number,invoice_number').eq('request_id', id).order('position'),
+      supabase.from('client_request_items').select('id,request_type,description,observations,details,created_at,oc_number,invoice_number,quote_description').eq('request_id', id).order('position'),
     ])
     for (const x of [r, p, m, a, it]) if (x.error) fail(x.error)
     if (!r.data) return null
     return {
       ...mapRow(r.data), observations: r.data.observations ?? '', details: (r.data.details ?? {}) as Record<string, string | number>, closed_at: r.data.closed_at, closed_by: r.data.closed_by, reopened_at: r.data.reopened_at, details_history: (r.data.details_history ?? []) as ClientRequestFull['details_history'], oc_number: r.data.oc_number ?? '', invoice_number: r.data.invoice_number ?? '',
+      quote_description: r.data.quote_description ?? '',
       passengers: (p.data ?? []) as RequestPassenger[], messages: (m.data ?? []) as RequestMessage[], attachments: (a.data ?? []) as RequestAttachment[], items: (it.data ?? []) as ClientRequestItem[],
     }
   },
@@ -140,6 +141,14 @@ export const requestsService = {
   async editLoanDetails(id: string, itemId: string | null, original: LoanDetails, values: LoanDetails): Promise<void> {
     const { error } = await supabase.rpc('agency_edit_loan_details', {
       p_request: id, p_item: itemId, p_original: original, p_values: values,
+    })
+    if (error) fail(error)
+    queueRefresh()
+  },
+
+  async saveLoanQuoteDescription(id: string, itemId: string | null, original: string, description: string): Promise<void> {
+    const { error } = await supabase.rpc('agency_save_loan_quote_description', {
+      p_request: id, p_item: itemId, p_original: original, p_description: description,
     })
     if (error) fail(error)
     queueRefresh()
